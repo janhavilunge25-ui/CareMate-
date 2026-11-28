@@ -184,10 +184,60 @@ button, [role="button"], a { touch-action: manipulation; }
 .cm-rtools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .cm-rtools .cm-btn.on { background: var(--ac, #0a7075); color: #fff; }
 
-/* Home page header on phones: menu button and logo sit at the top-left corner */
+/* Home page header on phones: menu button and logo sit at the top-left corner (index page only) */
 @media (max-width: 858px) {
-  header .navigation { justify-content: flex-start !important; gap: 6px; padding-left: 4px !important; }
-  header { padding-left: 8px !important; padding-right: 12px !important; }
-  header .navigation .check_btn { margin: 0 !important; padding: 10px 12px !important; }
-  header .navigation .logo-image { margin-right: 0 !important; }
+  body.hp-home header .navigation { justify-content: flex-start !important; gap: 6px; padding-left: 4px !important; }
+  body.hp-home header { padding-left: 8px !important; padding-right: 12px !important; }
+  body.hp-home header .navigation .check_btn { margin: 0 !important; padding: 10px 12px !important; }
+  body.hp-home header .navigation .logo-image { margin-right: 0 !important; }
+}
+/* Pages after the index page: CareMate logo on the LEFT, Back / theme / profile buttons on the RIGHT */
+body.hp-profile header .navigation { justify-content: space-between !important; flex-direction: row !important; }
+body.hp-profile header .navigation > a:first-child { order: 0; margin-right: auto; }
+body.hp-profile header .navigation .pf-right { order: 2; margin-left: auto; display: flex; align-items: center; justify-content: flex-end; }
+
+/* =====================================================================
+   Polish layer (all devices): same design and idea, just smoother, clearer and easier to use.
+   ===================================================================== */
+html { scroll-behavior: smooth; }
+body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
+::selection { background: rgba(10, 112, 117, .22); }
+
+/* keyboard users and screen-reader users can always see where they are */
+:focus-visible { outline: 3px solid rgba(12, 150, 156, .65); outline-offset: 2px; border-radius: 6px; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offset: 0; }
+
+/* gentle press feedback so every tap feels acknowledged */
+button, .hp-btn, a.hp-btn, .cm-tab, .cm-pg { transition: transform .12s ease, box-shadow .2s ease, background-color .2s ease, opacity .2s ease; }
+button:not(:disabled):active, .hp-btn:active, .cm-tab:active { transform: scale(.97); }
+button:disabled { cursor: not-allowed; }
+
+/* dialogs never run off the screen (small phones, landscape, split-screen) */
+.sec-card, .st-card .sec-card, .pw-card, .form-box { max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+
+/* long words, emails and names wrap instead of breaking the layout */
+h1, h2, h3, p, li, label, .cm-card, .hp-wrap { overflow-wrap: anywhere; }
+
+/* big screens: keep the content block comfortably centred and readable */
+@media (min-width: 1200px) {
+  main, .hp-wrap, .cm-layout { margin-left: auto; margin-right: auto; }
+}
+
+/* small phones (320 to 360px): slightly tighter so nothing is cramped or cut */
+@media (max-width: 380px) {
+  body.hp-profile header { padding-left: 10px !important; padding-right: 10px !important; }
+  body.hp-profile .pf-right { gap: 6px; }
+  .pf-back, .pf-theme, .pf-dp { transform-origin: right center; }
+  .pw-card { padding: 18px 14px 14px; }
+}
+
+/* the floating chat button and the bottom bar never hide the last lines of a page */
+@media (max-width: 900px) {
+  body.hp-profile main, body.hp-profile .hp-wrap, body.hp-profile .container { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* people who asked their device for less motion get a calmer app */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }

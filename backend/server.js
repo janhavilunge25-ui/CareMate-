@@ -27,7 +27,7 @@ const path = require('node:path');
 const store = require('./db');
 
 const PORT = +process.env.PORT || 3000;
-const SESSION_DAYS = +process.env.SESSION_DAYS || 30;
+const SESSION_DAYS = +process.env.SESSION_DAYS || 365;
 const CORS_ORIGIN = process.env.CORS_ORIGIN || '*';          // tokens are sent in a header, not cookies
 const SITE_ROOT = path.resolve(__dirname, '..');
 const MAX_BODY = 200 * 1024;

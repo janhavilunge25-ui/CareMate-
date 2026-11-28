@@ -3,7 +3,9 @@
   let user = null, prof = null;
   try { user = JSON.parse(localStorage.getItem('careMateUser') || 'null'); prof = JSON.parse(localStorage.getItem('careMateProfile') || 'null'); } catch (e) {}
   if (!user) return;
-  const dest = prof && prof.goals && prof.goals.length ? 'profile.html#plan' : 'profile.html';
+  let plan = null; try { plan = JSON.parse(localStorage.getItem('careMatePlan') || 'null'); } catch (e) {}
+  const hasPlan = !!((prof && prof.goals && prof.goals.length) || (plan && plan.goals && plan.goals.length));
+  const dest = hasPlan ? 'profile.html#plan' : 'profile.html';
   const name = (user.name || (prof && prof.fullName) || '').split(' ')[0];
   document.addEventListener('click', e => {
     const t = e.target.closest('.login-btn,[data-open-login],[data-open-register]');

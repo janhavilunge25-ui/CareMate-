@@ -898,9 +898,10 @@ const CareMatePlan = (function () {
   const DIETITIAN = {
     name: 'Dhanashree Pundkar', role: 'Dietitian', initials: 'DP',
     fullName: 'Mrs. Dhanashri S. Pundkar',
-    consultancy: 'Aadya Diet Consultancy',
+    clinic: 'Aadya Diet Consultancy',
     qualification: 'M.Sc. (Food & Nutrition), NDEP',
-    title: 'Dietitian & Nutritionist',
+    title: 'Clinical Dietitian & Nutritionist',
+    currently: 'Dietitian, Sant Tukaram Cancer Hospital, Akola',
     previously: 'Former Dietitian, HCG Manavata Cancer Hospital, Nashik',
     email: 'dhanashripsarap@gmail.com',
     phone: '+919096066204',  phoneShow: '9096 066 204',
@@ -2372,10 +2373,11 @@ const CareMatePlan = (function () {
     ],
       detailsTitle: 'Dietitian Details',
       details: [
-        ['Consultancy',   'Aadya Diet Consultancy'],
+        ['Clinic',        'Aadya Diet Consultancy'],
         ['Name',          'Mrs. Dhanashri S. Pundkar'],
         ['Qualification', 'M.Sc. (Food & Nutrition), NDEP'],
-        ['Role',          'Dietitian & Nutritionist'],
+        ['Role',          'Clinical Dietitian & Nutritionist'],
+        ['Currently',     'Dietitian, Sant Tukaram Cancer Hospital, Akola'],
         ['Previously',    'Former Dietitian, HCG Manavata Cancer Hospital, Nashik']
       ],
       card: 'images/dhanashree-pundkar-card.jpg', cardAlt: ['dhanashree-pundkar-card.jpg', 'card.jpeg', 'images/card.jpeg'],

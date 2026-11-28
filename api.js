@@ -64,7 +64,9 @@
     fetch(BASE + '/api/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + t }, keepalive: true }).catch(() => {});
     del(TOKEN); clearLocal();                                                // so the next person on this device starts clean
   }
-  function expire() { del(TOKEN); del('careMateUser'); if (!sessionStorage.getItem('cmExpired')) { sessionStorage.setItem('cmExpired', '1'); location.reload(); } }
+  /* The server no longer knows this session (it restarted, or the session is very old). The person stays signed in on this
+     device with all their data; only background saving to the server pauses until they next log in. No log-out, no reload. */
+  function expire() { del(TOKEN); }
 
   /* copy the database snapshot into this device's local copy (does not trigger a push) */
   function hydrate(d, replace) {

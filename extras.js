@@ -20,11 +20,19 @@
   }
   if (g) { g.addEventListener('change', filterConditions); filterConditions(); }
 
-  /* Returning user: open the saved plan straight away (from the home page "Continue" button) */
-  try {
-    const sp = JSON.parse(localStorage.getItem('careMateProfile') || 'null');
-    if (location.hash === '#plan' && sp && sp.goals && sp.goals.length) setTimeout(() => CareMatePlan.show(sp), 0);
-  } catch (e) {}
+  /* The saved profile together with the areas (diet, yoga ...) the person chose; falls back to the saved plan record. */
+  function savedPlanProfile() {
+    try {
+      const sp = JSON.parse(localStorage.getItem('careMateProfile') || 'null'), pl = JSON.parse(localStorage.getItem('careMatePlan') || 'null');
+      if (!sp) return null;
+      const goals = (sp.goals && sp.goals.length) ? sp.goals : (pl && pl.goals) || [];
+      return goals.length ? Object.assign({}, sp, { goals }) : null;
+    } catch (e) { return null; }
+  }
+  window.cmSavedPlanProfile = savedPlanProfile;
+
+  /* Returning user: open the saved plan straight away (from the home page "My plan" / "Continue" buttons) */
+  { const sp = savedPlanProfile(); if (location.hash === '#plan' && sp) setTimeout(() => CareMatePlan.show(sp), 0); }
 
   /* App-style bottom bar: Home, Plan, +, Care, Profile */
   const nav = document.createElement('nav'); nav.className = 'bn'; nav.setAttribute('aria-label', 'Quick menu');
@@ -73,7 +81,7 @@
   }
   nav.addEventListener('click', ev => { const b = ev.target.closest('[data-a]'); if (!b) return; pop.hidden = b.dataset.a === 'plus' ? !pop.hidden : true;
     const a = b.dataset.a;
-    if (a === 'plan') { if (planOpen()) window.scrollTo({ top: 0, behavior: 'smooth' }); else document.querySelector('#profileForm button[type=submit]').click(); }
+    if (a === 'plan') { if (planOpen()) window.scrollTo({ top: 0, behavior: 'smooth' }); else { const sp = savedPlanProfile(); if (sp) CareMatePlan.show(sp); else document.querySelector('#profileForm button[type=submit]').click(); } }
     if (a === 'care') openSheet('Care', careSheet);
     if (a === 'shop') openSheet('Weekly shopping list', box => window.cmShopping ? cmShopping.render(box) : (box.textContent = 'Shopping list is not available.')); });
   pop.addEventListener('click', ev => { const b = ev.target.closest('[data-p]'); if (!b) return; pop.hidden = true;
