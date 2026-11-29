@@ -183,21 +183,38 @@ const crypto = require('node:crypto');
 const resets = new Map();                                   // email -> { hash, exp, tries }
 const RESET_MIN = 15;
 const sha256 = x => crypto.createHash('sha256').update(x).digest('hex');
+/* Sends the 6-digit code to the user's own email address.
+   Option A (recommended, works on Render free): Brevo email API. Set BREVO_API_KEY and MAIL_FROM (a sender email verified in Brevo).
+   Option B: EmailJS (same account as the Contact form); the template's "To Email" must be {{to_email}}. */
 async function sendResetEmail(user, code) {
   const e = process.env;
-  /* Uses EMAILJS_RESET_TEMPLATE_ID if you made a special template; otherwise reuses the Contact form's template
-     (its "To Email" must be {{to_email}} in EmailJS so the code goes to the user). */
-  const tpl = e.EMAILJS_RESET_TEMPLATE_ID || 'template_7n6qpik';
-  const text = 'Your CareMate password reset code is ' + code + '. It works for ' + RESET_MIN + ' minutes. If you did not ask for this, you can ignore this email.';
+  const text = 'Hi ' + user.name + ',\n\nYour CareMate password reset code is ' + code + '.\nIt works for ' + RESET_MIN + ' minutes. If you did not ask for this, you can ignore this email.\n\nCareMate - Better Habits, Healthier You';
+  const html = '<div style="font-family:Arial,sans-serif;max-width:420px;margin:auto;padding:24px;border:1px solid #d5e3e3;border-radius:14px">' +
+    '<h2 style="color:#0a7075;margin:0 0 8px">CareMate</h2><p>Hi ' + String(user.name).replace(/[<>&"]/g, '') + ',</p><p>Your password reset code is</p>' +
+    '<p style="font-size:34px;letter-spacing:8px;font-weight:700;margin:12px 0;color:#031716">' + code + '</p>' +
+    '<p style="color:#52696a;font-size:14px">It works for ' + RESET_MIN + ' minutes. If you did not ask for this, you can ignore this email.</p></div>';
+
+  if (e.BREVO_API_KEY && e.MAIL_FROM) {                                   // Option A
+    const r = await fetch(e.BREVO_URL || 'https://api.brevo.com/v3/smtp/email', {
+      method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json', 'api-key': e.BREVO_API_KEY }, signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({ sender: { name: e.MAIL_FROM_NAME || 'CareMate', email: e.MAIL_FROM }, to: [{ email: user.email, name: user.name }],
+        subject: 'Your CareMate password reset code', htmlContent: html, textContent: text })
+    });
+    if (!r.ok) { console.log('[CareMate] Brevo refused the reset email: ' + r.status + ' ' + (await r.text().catch(() => ''))); throw new Error('Brevo ' + r.status); }
+    console.log('[CareMate] Reset code emailed to ' + user.email + ' via Brevo.');
+    return true;
+  }
+
+  const tpl = e.EMAILJS_RESET_TEMPLATE_ID || 'template_7n6qpik';             // Option B
   const payload = { service_id: e.EMAILJS_SERVICE_ID || 'service_4h46t3y', template_id: tpl, user_id: e.EMAILJS_PUBLIC_KEY || 'MG6nTVi7clYTBAYfh',
-    template_params: { to_email: user.email, to_name: user.name, code, minutes: RESET_MIN,
-      from_name: 'CareMate', name: 'CareMate', user_name: 'CareMate', topic: 'Password reset', title: 'Password reset',
-      subject: 'Your CareMate password reset code', message: text } };
+    template_params: { to_email: user.email, to_name: user.name, code, minutes: RESET_MIN, from_name: 'CareMate', name: 'CareMate', user_name: 'CareMate',
+      topic: 'Password reset', title: 'Password reset', subject: 'Your CareMate password reset code', message: text } };
   if (e.EMAILJS_PRIVATE_KEY) payload.accessToken = e.EMAILJS_PRIVATE_KEY;
   const r = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
     method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(15000), body: JSON.stringify(payload)
   });
   if (!r.ok) { console.log('[CareMate] EmailJS refused the reset email: ' + r.status + ' ' + (await r.text().catch(() => ''))); throw new Error('EmailJS ' + r.status); }
+  console.log('[CareMate] Reset code sent to ' + user.email + ' via EmailJS (it only reaches the user if the template To Email is {{to_email}}).');
   return true;
 }
 
@@ -235,6 +252,7 @@ async function api(req, res, url) {
     const b = await readJson(req), email = String(b.email || '').trim().toLowerCase();
     if (!emailOk(email)) bad('Enter a valid email address.');
     const u = store.findByEmail(email);
+    if (!u) console.log('[CareMate] Password reset asked for ' + email + ' but no account has this email, so no code was sent.');
     if (u) {                                                          // same answer whether or not the account exists
       const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
       resets.set(email, { hash: sha256(email + ':' + code), exp: Date.now() + RESET_MIN * 60e3, tries: 0 });
@@ -414,15 +432,8 @@ const server = http.createServer(async (req, res) => {
 (function adminRecovery() {
   const pw = process.env.ADMIN_RESET_PASSWORD;
   if (!pw) return;
-  const email = String(
-    process.env.ADMIN_RESET_EMAIL ||
-    process.env.ADMIN_EMAIL ||
-    (ADMIN_EMAILS[0] && ADMIN_EMAILS[0]) ||
-    '').trim().toLowerCase();
-  if (!emailOk(email) || !ADMIN_EMAILS.includes(email)) {
-  console.log('[CareMate] Admin reset ignored: email must be listed in ADMIN_EMAILS.');
-  return;
-}
+  const email = String(process.env.ADMIN_RESET_EMAIL || ADMIN_EMAILS[0] || '').trim().toLowerCase();
+  if (!emailOk(email) || !ADMIN_EMAILS.includes(email)) { console.log('[CareMate] ADMIN_RESET_PASSWORD ignored: the email must be listed in ADMIN_EMAIL.'); return; }
   if (pw.length < 6 || pw.length > 128) { console.log('[CareMate] ADMIN_RESET_PASSWORD ignored: use 6 to 128 characters.'); return; }
   try {
     const u = store.findByEmail(email);

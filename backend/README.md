@@ -27,10 +27,16 @@ The free plan sleeps when idle (slow first load) and its disk is erased on redep
 (set `DB_PATH` to a path on that disk) so user accounts are kept.
 
 ## Forgot password (email code)
-`POST /api/forgot`, `POST /api/reset` and `POST /api/change-password` are included. The code is emailed with the same EmailJS account as the Contact form. One-time EmailJS setup:
-1. Account > Security: tick "Allow EmailJS API for non-browser applications".
-2. Email Templates > the Contact template (`template_7n6qpik`) > Settings: set **To Email** to `{{to_email}}` (the Contact form already sends this field, so it keeps working).
-Optional: make a separate template and set `EMAILJS_RESET_TEMPLATE_ID` in Render (also `EMAILJS_SERVICE_ID`, `EMAILJS_PUBLIC_KEY`, `EMAILJS_PRIVATE_KEY`).
+`POST /api/forgot`, `POST /api/reset` and `POST /api/change-password` are included. The 6-digit code is emailed to the user's own address.
+
+**Option A (recommended, works on Render free): Brevo**
+1. Make a free account at brevo.com > Senders, domains & dedicated IPs > Senders > add and verify the email you want codes to come from.
+2. SMTP & API > API Keys > create a key.
+3. Render > Environment: `BREVO_API_KEY` = the key, `MAIL_FROM` = the verified sender email (optional `MAIL_FROM_NAME`). Redeploy.
+
+**Option B: EmailJS** (used if the Brevo variables are not set). Tick Account > Security > "Allow EmailJS API for non-browser applications" and set the template's **To Email** to `{{to_email}}`; otherwise the code goes to the template's fixed address and not to the user.
+
+The Render logs say what happened: "emailed to ... via Brevo", "no account has this email", or why the provider refused.
 
 ## Forgot the admin password
 Render > Environment: set `ADMIN_RESET_PASSWORD` to a new password (6+ characters). Your email must already be in `ADMIN_EMAIL`.

@@ -345,3 +345,39 @@
   /* keep the tapped area button fully visible in the swipe row */
   document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('.cm-tab'); if (t && t.scrollIntoView) setTimeout(() => t.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }), 30); });
 })();
+
+/* Shortcut bar for "Your areas": shows under the header after the big panel has scrolled out of sight (phones/tablets) */
+(function () {
+  let bar = null;
+  const mq = window.matchMedia('(max-width: 900px)');
+  const SHORT = { meditation: 'Relax', reminders: 'Remind', condition: 'Health' };    // long words get a shorter name so the bar never cuts them
+  const short = t => { t = (t || '').trim(); const w = t.split(/\s+/)[0]; const r = w.length > 1 ? w : t; return SHORT[r.toLowerCase()] || r; };
+  function build() {
+    const tabs = [...document.querySelectorAll('.cm-tab')]; if (!tabs.length) return null;
+    if (!bar) { bar = document.createElement('div'); bar.className = 'cm-mini'; bar.setAttribute('role', 'tablist'); bar.setAttribute('aria-label', 'Your areas'); document.body.appendChild(bar);
+      bar.addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (!b) return; const t = document.querySelectorAll('.cm-tab')[+b.dataset.i]; if (t) t.click(); sync(); }); }
+    const sig = tabs.map(t => t.dataset.id).join(',');
+    if (bar.dataset.sig !== sig) {
+      bar.dataset.sig = sig;
+      bar.innerHTML = tabs.map((t, i) => { const ic = t.querySelector('i'), lb = t.querySelector('.cm-tlabel');
+        return '<button type="button" role="tab" data-i="' + i + '" aria-label="' + (lb ? lb.textContent.trim() : '') + '"><i class="' + (ic ? ic.className : '') + '"></i><span>' + short(lb ? lb.textContent : '') + '</span></button>'; }).join('');
+    }
+    return bar;
+  }
+  function sync() {
+    if (!bar) return; const tabs = document.querySelectorAll('.cm-tab');
+    bar.querySelectorAll('button[data-i]').forEach((b, i) => b.setAttribute('aria-selected', tabs[i] ? tabs[i].getAttribute('aria-selected') === 'true' : 'false'));
+  }
+  function update() {
+    const nav = document.querySelector('.cm-nav');
+    if (!nav || !mq.matches) { if (bar) bar.classList.remove('show'); return; }
+    const b = build(); if (!b) return;
+    const hdr = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cm-hdr')) || 72;
+    const gone = nav.getBoundingClientRect().bottom < hdr + 4;
+    b.classList.toggle('show', gone); if (gone) sync();
+  }
+  let tick = false;
+  window.addEventListener('scroll', () => { if (tick) return; tick = true; requestAnimationFrame(() => { tick = false; update(); }); }, { passive: true });
+  window.addEventListener('resize', update);
+  document.addEventListener('click', e => { if (e.target.closest && e.target.closest('.cm-tab')) setTimeout(() => { sync(); update(); }, 60); });
+})();
