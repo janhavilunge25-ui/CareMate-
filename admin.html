@@ -8,55 +8,75 @@
 <title>CareMate | Admin</title>
 <link rel="icon" href="logo-small.png">
 <style>
-:root{--ink:#031716;--teal:#0a7075;--mint:#e8f2f2;--line:#d5e3e3;--card:#fff;--mut:#52696a;--bad:#b3261e}
+:root{--ink:#031716;--teal:#0a7075;--mint:#e8f2f2;--line:#d5e3e3;--card:#fff;--mut:#52696a;--bad:#b3261e;--ok:#0a7075}
 *{box-sizing:border-box;margin:0;padding:0}
 html{-webkit-text-size-adjust:100%}
 body{font-family:'Poppins',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:var(--mint);color:var(--ink);min-height:100dvh;
   padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));line-height:1.5}
 .wrap{max-width:1100px;margin:0 auto}
-header{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap;margin-bottom:16px}
-header h1{font-size:1.25rem;display:flex;align-items:center;gap:10px}
-header img{width:44px;height:auto}
+header{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:nowrap;margin-bottom:16px}
+header h1{font-size:1.25rem;display:flex;align-items:center;gap:10px;min-width:0}
+header img{width:44px;height:auto;flex:none}
+#who{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:0 6px 20px rgba(3,23,22,.06)}
 label{display:block;font-size:.85rem;font-weight:600;margin:12px 0 4px}
-input{width:100%;font:inherit;font-size:16px;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;background:#fff;min-height:46px}
-input:focus{outline:2px solid var(--teal);border-color:var(--teal)}
-button{font:inherit;font-weight:600;min-height:44px;padding:10px 18px;border-radius:12px;border:0;background:var(--ink);color:#fff;cursor:pointer}
+input,select{width:100%;font:inherit;font-size:16px;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;background:#fff;min-height:46px;color:var(--ink)}
+input:focus,select:focus,button:focus-visible,tr:focus-visible,.u:focus-visible{outline:3px solid rgba(10,112,117,.55);outline-offset:2px;border-color:var(--teal)}
+button{font:inherit;font-weight:600;min-height:44px;padding:10px 18px;border-radius:12px;border:0;background:var(--ink);color:#fff;cursor:pointer;transition:transform .12s ease,opacity .2s ease}
+button:active:not(:disabled){transform:scale(.97)}
 button.ghost{background:#fff;color:var(--ink);border:1.5px solid var(--line)}
-button:disabled{opacity:.6}
+button.link{background:none;border:0;color:var(--teal);text-decoration:underline;min-height:40px;padding:6px 4px;font-weight:500}
+button:disabled{opacity:.6;cursor:not-allowed}
 .login{max-width:420px;margin:8vh auto 0}
 .login h2{margin-bottom:4px}
-.login button{width:100%;margin-top:18px}
+.login .primary{width:100%;margin-top:18px}
 .err{color:var(--bad);font-size:.88rem;margin-top:10px;min-height:1.2em}
+.err.ok{color:var(--ok)}
 .note{color:var(--mut);font-size:.85rem}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.stat b{display:block;font-size:1.6rem;line-height:1.1}
+.stat span{color:var(--mut);font-size:.8rem}
 .bar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
-.bar input{flex:1 1 220px}
+.bar input[type=search]{flex:1 1 220px;width:auto}
+.bar select{flex:0 1 190px;width:auto}
+.bar button{flex:0 0 auto}
 .count{color:var(--mut);font-size:.88rem;margin:0 0 10px}
+.tablewrap{overflow-x:auto}
 table{width:100%;border-collapse:collapse}
 th,td{text-align:left;padding:12px 10px;border-bottom:1px solid var(--line);font-size:.9rem;vertical-align:top}
-th{font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;color:var(--mut)}
-tbody tr{cursor:pointer}
-tbody tr:hover{background:#f3f9f9}
+th{font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);white-space:nowrap}
+tbody tr[data-id]{cursor:pointer}
+tbody tr[data-id]:hover{background:#f3f9f9}
+td.em{word-break:break-all}
 .tag{display:inline-block;background:var(--mint);border-radius:999px;padding:2px 10px;font-size:.75rem;margin:0 4px 4px 0}
+.tag.warn{background:#fdecea;color:var(--bad)}
 .list{display:none}
 .u{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px;background:#fff;cursor:pointer}
 .u b{display:block}.u small{color:var(--mut);display:block;word-break:break-all}
 dl{display:grid;grid-template-columns:150px 1fr;gap:8px 14px}
 dt{font-weight:600;color:var(--mut);font-size:.85rem}dd{word-break:break-word}
 h3{margin:18px 0 8px;font-size:1rem}
+.dayhead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 pre{white-space:pre-wrap;word-break:break-word;background:var(--mint);border-radius:12px;padding:12px;font-size:.8rem;max-height:340px;overflow:auto}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
 .hide{display:none!important}
+.spin{display:inline-block;width:1em;height:1em;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .7s linear infinite;vertical-align:-.15em}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media(max-width:860px){.stats{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:700px){
-  table{display:none}.list{display:block}
+  .tablewrap{display:none}.list{display:block}
   dl{grid-template-columns:1fr;gap:2px}dd{margin-bottom:10px}
-  header h1{font-size:1.1rem}
+  header h1{font-size:1.05rem}
+  .bar select,.bar button{flex:1 1 140px}
 }
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <h1><img src="logo-small.png" alt="" width="44" height="29"> CareMate admin</h1>
+    <h1><img src="logo-small.png" alt="" width="44" height="29"> <span>CareMate admin</span></h1>
     <div id="who" class="hide"><span class="note" id="whoMail"></span> <button class="ghost" id="out" type="button">Log out</button></div>
   </header>
 
@@ -67,17 +87,41 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--mint);border-rad
     <form id="loginForm" autocomplete="on">
       <label for="em">Email</label><input id="em" type="email" inputmode="email" autocomplete="username" required>
       <label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required>
-      <button type="submit" id="go">Sign in</button>
+      <button type="submit" class="primary" id="go">Sign in</button>
       <p class="err" id="err" role="alert"></p>
     </form>
+    <button class="link" id="forgot" type="button">Forgot password?</button>
+  </section>
+
+  <!-- forgot password: email -> code + new password -->
+  <section class="card login hide" id="resetBox">
+    <h2>Reset password</h2>
+    <p class="note" id="resetNote">Enter the owner email. We will email you a 6-digit code.</p>
+    <form id="resetForm" autocomplete="off">
+      <label for="rem">Email</label><input id="rem" type="email" inputmode="email" autocomplete="username" required>
+      <div id="resetStep2" class="hide">
+        <label for="rcode">6-digit code</label><input id="rcode" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+        <label for="rpw">New password</label><input id="rpw" type="password" autocomplete="new-password" minlength="6">
+        <label for="rpw2">Confirm new password</label><input id="rpw2" type="password" autocomplete="new-password" minlength="6">
+      </div>
+      <button type="submit" class="primary" id="rgo">Send code</button>
+      <p class="err" id="rerr" role="alert"></p>
+    </form>
+    <button class="link" id="rback" type="button">&larr; Back to sign in</button>
   </section>
 
   <!-- list of users -->
   <section class="hide" id="listBox">
+    <div class="stats" id="stats" aria-live="polite"></div>
     <div class="card">
-      <div class="bar"><input id="q" type="search" placeholder="Search by name or email" aria-label="Search users"><button class="ghost" id="reload" type="button">Refresh</button></div>
+      <div class="bar">
+        <input id="q" type="search" placeholder="Search by name, email or focus" aria-label="Search users">
+        <select id="sort" aria-label="Sort users"><option value="new">Newest first</option><option value="active">Recently active</option><option value="name">Name A to Z</option></select>
+        <button class="ghost" id="reload" type="button">Refresh</button>
+        <button class="ghost" id="csv" type="button">Export CSV</button>
+      </div>
       <p class="count" id="count"></p>
-      <table><thead><tr><th>Name</th><th>Email</th><th>Focus</th><th>Areas</th><th>Joined</th></tr></thead><tbody id="rows"></tbody></table>
+      <div class="tablewrap"><table><thead><tr><th>Name</th><th>Email</th><th>Focus</th><th>Areas</th><th>Joined</th><th>Last active</th></tr></thead><tbody id="rows"></tbody></table></div>
       <div class="list" id="cards"></div>
     </div>
   </section>
@@ -93,64 +137,148 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--mint);border-rad
 
 <script>
 (function () {
+  'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var TOKEN = 'cmAdminToken', users = [];
+  var TOKEN = 'cmAdminToken', users = [], mail = '';
   var tok = function () { try { return sessionStorage.getItem(TOKEN); } catch (e) { return null; } };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  function date(s) { var d = new Date(String(s).replace(' ', 'T') + (/Z|\+/.test(s) ? '' : 'Z')); return isNaN(d) ? '' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); }
+  function toDate(s) { if (!s) return null; var d = new Date(String(s).replace(' ', 'T') + (/Z|[+-]\d\d:?\d\d$/.test(String(s)) ? '' : 'Z')); return isNaN(d) ? null : d; }
+  function date(s) { var d = toDate(s); return d ? d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—'; }
+  function ago(s) {
+    var d = toDate(s); if (!d) return '—';
+    var m = Math.floor((Date.now() - d.getTime()) / 60000);
+    if (m < 2) return 'just now'; if (m < 60) return m + ' min ago'; if (m < 1440) return Math.floor(m / 60) + ' h ago';
+    if (m < 43200) return Math.floor(m / 1440) + ' d ago'; return date(s);
+  }
+  function busy(btn, on, label) { btn.disabled = on; btn.innerHTML = on ? '<span class="spin"></span> Please wait' : label; }
 
   async function api(path, opts) {
     opts = opts || {}; var h = { 'Content-Type': 'application/json' };
     if (tok()) h.Authorization = 'Bearer ' + tok();
-    var r = await fetch(path, { method: opts.method || 'GET', headers: h, body: opts.body ? JSON.stringify(opts.body) : undefined });
+    var r;
+    try { r = await fetch(path, { method: opts.method || 'GET', headers: h, body: opts.body ? JSON.stringify(opts.body) : undefined }); }
+    catch (x) { var n = new Error('Cannot reach the server. Check your internet and try again.'); n.status = 0; throw n; }
     var data = await r.json().catch(function () { return {}; });
     if (!r.ok) { var e = new Error(data.error || 'Something went wrong.'); e.status = r.status; throw e; }
     return data;
   }
-  function show(which) { ['loginBox', 'listBox', 'detailBox'].forEach(function (k) { $(k).classList.toggle('hide', k !== which); }); $('who').classList.toggle('hide', which === 'loginBox'); }
-  function signedOut(msg) { try { sessionStorage.removeItem(TOKEN); } catch (e) {} show('loginBox'); $('err').textContent = msg || ''; }
+  function show(which) {
+    ['loginBox', 'resetBox', 'listBox', 'detailBox'].forEach(function (k) { $(k).classList.toggle('hide', k !== which); });
+    $('who').classList.toggle('hide', which === 'loginBox' || which === 'resetBox');
+  }
+  /* signing out also wipes every user detail from the page, so nothing stays in the DOM */
+  function signedOut(msg) {
+    try { sessionStorage.removeItem(TOKEN); } catch (e) {}
+    users = []; mail = ''; $('rows').innerHTML = ''; $('cards').innerHTML = ''; $('detail').innerHTML = ''; $('stats').innerHTML = ''; $('whoMail').textContent = '';
+    show('loginBox'); $('err').textContent = msg || ''; $('err').className = 'err'; history.replaceState(null, '', location.pathname);
+  }
 
+  /* ---------- sign in ---------- */
   $('loginForm').addEventListener('submit', async function (e) {
-    e.preventDefault(); $('err').textContent = ''; $('go').disabled = true; $('go').textContent = 'Signing in…';
+    e.preventDefault(); $('err').textContent = ''; busy($('go'), true);
     try {
-      var d = await api('/api/login', { method: 'POST', body: { email: $('em').value, password: $('pw').value } });
+      var d = await api('/api/login', { method: 'POST', body: { email: $('em').value.trim(), password: $('pw').value } });
       if (!d.user || !d.user.admin) { try { await fetch('/api/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + d.token } }); } catch (x) {} throw new Error('This account is not the CareMate owner account.'); }
-      sessionStorage.setItem(TOKEN, d.token); $('whoMail').textContent = d.user.email; $('pw').value = ''; await load();
+      sessionStorage.setItem(TOKEN, d.token); mail = d.user.email; $('pw').value = ''; await load();
     } catch (x) { $('err').textContent = x.message; }
-    $('go').disabled = false; $('go').textContent = 'Sign in';
+    busy($('go'), false, 'Sign in');
   });
 
+  /* ---------- forgot password ---------- */
+  var step = 1;
+  function resetMsg(t, ok) { $('rerr').textContent = t || ''; $('rerr').className = 'err' + (ok ? ' ok' : ''); }
+  $('forgot').addEventListener('click', function () { $('rem').value = $('em').value; step = 1; $('resetStep2').classList.add('hide'); $('rgo').textContent = 'Send code'; $('resetNote').textContent = 'Enter the owner email. We will email you a 6-digit code.'; resetMsg(''); show('resetBox'); $('rem').focus(); });
+  $('rback').addEventListener('click', function () { show('loginBox'); });
+  $('resetForm').addEventListener('submit', async function (e) {
+    e.preventDefault(); resetMsg(''); var email = $('rem').value.trim(), btn = $('rgo');
+    try {
+      if (step === 1) {
+        busy(btn, true); await api('/api/forgot', { method: 'POST', body: { email: email } });
+        step = 2; $('resetStep2').classList.remove('hide'); $('rem').readOnly = true; $('resetNote').textContent = 'If this email has an account, a code is on its way (valid 15 minutes). Check Spam too.'; busy(btn, false, 'Change password'); $('rcode').focus(); return;
+      }
+      var code = $('rcode').value.trim(), p1 = $('rpw').value, p2 = $('rpw2').value;
+      if (!/^\d{6}$/.test(code)) throw new Error('Enter the 6-digit code from the email.');
+      if (p1.length < 6) throw new Error('Password must be at least 6 characters.');
+      if (p1 !== p2) throw new Error('Passwords do not match.');
+      busy(btn, true); await api('/api/reset', { method: 'POST', body: { email: email, code: code, password: p1 } });
+      $('rem').readOnly = false; $('rcode').value = $('rpw').value = $('rpw2').value = ''; $('em').value = email; show('loginBox');
+      $('err').textContent = 'Password changed. Please sign in with the new password.'; $('err').className = 'err ok'; busy(btn, false, 'Send code'); step = 1;
+    } catch (x) { resetMsg(x.message); busy(btn, false, step === 1 ? 'Send code' : 'Change password'); }
+  });
+
+  /* ---------- users ---------- */
   async function load() {
-    try { users = (await api('/api/admin/users')).users; } catch (x) { return signedOut(x.status === 401 || x.status === 404 ? 'Please sign in with the owner account.' : x.message); }
-    $('whoMail').textContent = $('whoMail').textContent || 'Owner'; show('listBox'); draw();
+    var btn = $('reload'); if (btn) { btn.disabled = true; }
+    try { users = (await api('/api/admin/users')).users || []; }
+    catch (x) { if (btn) btn.disabled = false; return signedOut(x.status === 401 || x.status === 404 ? 'Please sign in with the owner account.' : x.message); }
+    if (btn) btn.disabled = false;
+    if (!mail) { try { mail = (await api('/api/me')).user.email; } catch (x) {} }
+    $('whoMail').textContent = mail || 'Owner';
+    show('listBox'); draw(); route();
   }
+  function stats() {
+    var week = Date.now() - 7 * 864e5, within = function (s) { var d = toDate(s); return d && d.getTime() >= week; };
+    var items = [[users.length, 'Total users'], [users.filter(function (u) { return u.hasProfile; }).length, 'Profile filled'],
+      [users.filter(function (u) { return within(u.lastActive); }).length, 'Active last 7 days'], [users.filter(function (u) { return within(u.createdAt); }).length, 'New last 7 days']];
+    $('stats').innerHTML = items.map(function (i) { return '<div class="stat"><b>' + i[0] + '</b><span>' + i[1] + '</span></div>'; }).join('');
+  }
+  function filtered() {
+    var f = $('q').value.trim().toLowerCase(), s = $('sort').value;
+    var rows = users.filter(function (u) { return !f || (u.name + ' ' + u.email + ' ' + (u.condition || '')).toLowerCase().indexOf(f) > -1; });
+    rows.sort(function (a, b) {
+      if (s === 'name') return String(a.name).localeCompare(String(b.name));
+      if (s === 'active') return (toDate(b.lastActive) || 0) - (toDate(a.lastActive) || 0);
+      return b.id - a.id;
+    });
+    return rows;
+  }
+  function areas(u) { return (u.goals || []).map(function (g) { return '<span class="tag">' + esc(g) + '</span>'; }).join(''); }
   function draw() {
-    var f = $('q').value.trim().toLowerCase();
-    var rows = users.filter(function (u) { return !f || (u.name + ' ' + u.email).toLowerCase().indexOf(f) > -1; });
+    stats(); var rows = filtered();
     $('count').textContent = rows.length + ' of ' + users.length + ' users';
     $('rows').innerHTML = rows.map(function (u) {
-      return '<tr data-id="' + u.id + '"><td><b>' + esc(u.name) + '</b></td><td>' + esc(u.email) + '</td><td>' + esc(u.condition || '—') + '</td><td>' +
-        (u.goals || []).map(function (g) { return '<span class="tag">' + esc(g) + '</span>'; }).join('') + '</td><td>' + date(u.createdAt) + '</td></tr>';
-    }).join('') || '<tr><td colspan="5">No users yet.</td></tr>';
+      return '<tr data-id="' + u.id + '" tabindex="0" role="button" aria-label="Open ' + esc(u.name) + '"><td><b>' + esc(u.name) + '</b></td><td class="em">' + esc(u.email) + '</td><td>' + esc(u.condition || '—') + '</td><td>' +
+        (areas(u) || '—') + '</td><td>' + date(u.createdAt) + '</td><td>' + ago(u.lastActive) + '</td></tr>';
+    }).join('') || '<tr><td colspan="6">' + (users.length ? 'No users match your search.' : 'No users yet.') + '</td></tr>';
     $('cards').innerHTML = rows.map(function (u) {
-      return '<div class="u" data-id="' + u.id + '"><b>' + esc(u.name) + '</b><small>' + esc(u.email) + '</small><div style="margin-top:6px">' +
-        (u.condition ? '<span class="tag">' + esc(u.condition) + '</span>' : '') + (u.goals || []).map(function (g) { return '<span class="tag">' + esc(g) + '</span>'; }).join('') +
-        '</div><small>Joined ' + date(u.createdAt) + '</small></div>';
-    }).join('') || '<p class="note">No users yet.</p>';
+      return '<div class="u" data-id="' + u.id + '" tabindex="0" role="button"><b>' + esc(u.name) + '</b><small>' + esc(u.email) + '</small><div style="margin-top:6px">' +
+        (u.condition ? '<span class="tag">' + esc(u.condition) + '</span>' : '') + areas(u) + (u.hasProfile ? '' : '<span class="tag warn">No profile yet</span>') +
+        '</div><small>Joined ' + date(u.createdAt) + ' · Active ' + ago(u.lastActive) + '</small></div>';
+    }).join('') || '<p class="note">' + (users.length ? 'No users match your search.' : 'No users yet.') + '</p>';
   }
-  function open(id) {
+
+  /* ---------- one user (browser Back returns to the list) ---------- */
+  function openUser(id) {
     api('/api/admin/users/' + id).then(function (d) {
-      var p = d.profile || {}, u = d.user, rows = [['Name', u.name], ['Email', u.email], ['Joined', date(u.createdAt)], ['Full name', p.fullName], ['Age', p.age], ['Weight (kg)', p.weight], ['Height (cm)', p.height],
-        ['Gender', p.gender], ['Activity', p.activity], ['Health focus', p.condition], ['Food preference', p.foodPref], ['Care areas', (d.plan && d.plan.goals || p.goals || []).join(', ')], ['Notes', p.notes]];
-      $('detail').innerHTML = '<h3 style="margin-top:14px">' + esc(u.name) + '</h3><dl>' + rows.filter(function (r) { return r[1]; }).map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl>' +
-        '<h3>Last 30 days of goals</h3><pre>' + esc(Object.keys(d.recentLog).length ? JSON.stringify(d.recentLog, null, 1) : 'No daily goals logged yet.') + '</pre>';
+      var p = d.profile || {}, u = d.user, row = users.filter(function (x) { return x.id === u.id; })[0] || {};
+      var days = Object.keys(d.recentLog || {}), rows = [['Name', u.name], ['Email', u.email], ['Joined', date(u.createdAt)], ['Last active', row.lastActive ? ago(row.lastActive) : ''],
+        ['Full name', p.fullName], ['Age', p.age], ['Weight (kg)', p.weight], ['Height (cm)', p.height], ['Gender', p.gender], ['Activity', p.activity],
+        ['Health focus', p.condition], ['Food preference', p.foodPref], ['Care areas', (d.plan && d.plan.goals || p.goals || []).join(', ')], ['Notes', p.notes]];
+      $('detail').innerHTML = '<div class="dayhead"><h3 style="margin-top:14px">' + esc(u.name) + '</h3><div class="actions"><a href="mailto:' + esc(u.email) + '"><button class="ghost" type="button">Email user</button></a></div></div><dl>' +
+        rows.filter(function (r) { return r[1] !== '' && r[1] != null; }).map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl>' +
+        (p && Object.keys(p).length ? '' : '<p class="note" style="margin-top:10px">This user has not filled in a health profile yet.</p>') +
+        '<h3>Last 30 days of goals' + (days.length ? ' (' + days.length + ' day' + (days.length > 1 ? 's' : '') + ' logged)' : '') + '</h3><pre>' + esc(days.length ? JSON.stringify(d.recentLog, null, 1) : 'No daily goals logged yet.') + '</pre>';
       show('detailBox'); window.scrollTo(0, 0);
-    }).catch(function (x) { if (x.status === 401 || x.status === 404) signedOut('Session ended. Please sign in again.'); else alert(x.message); });
+    }).catch(function (x) { if (x.status === 401 || x.status === 404) { if (x.status === 404 && /not found/i.test(x.message) && /user/i.test(x.message)) { alert(x.message); location.hash = ''; show('listBox'); } else signedOut('Session ended. Please sign in again.'); } else alert(x.message); });
   }
-  function pick(e) { var r = e.target.closest('[data-id]'); if (r) open(r.getAttribute('data-id')); }
-  $('rows').addEventListener('click', pick); $('cards').addEventListener('click', pick);
-  $('q').addEventListener('input', draw); $('reload').addEventListener('click', load); $('back').addEventListener('click', function () { show('listBox'); });
+  function route() { var m = /^#u(\d+)$/.exec(location.hash); if (m && tok()) openUser(m[1]); }
+  window.addEventListener('hashchange', function () { if (!tok()) return; if (/^#u\d+$/.test(location.hash)) route(); else show('listBox'); });
+  function pick(e) { var r = e.target.closest('[data-id]'); if (r) location.hash = 'u' + r.getAttribute('data-id'); }
+  function key(e) { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('[data-id]')) { e.preventDefault(); pick(e); } }
+  $('rows').addEventListener('click', pick); $('cards').addEventListener('click', pick); $('rows').addEventListener('keydown', key); $('cards').addEventListener('keydown', key);
+
+  /* ---------- toolbar ---------- */
+  $('q').addEventListener('input', draw); $('sort').addEventListener('change', draw); $('reload').addEventListener('click', load);
+  $('back').addEventListener('click', function () { if (/^#u/.test(location.hash)) history.back(); else show('listBox'); });
   $('out').addEventListener('click', async function () { try { await api('/api/logout', { method: 'POST' }); } catch (x) {} signedOut(''); });
+  function cell(v) { v = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }   /* quotes + blocks spreadsheet formula injection */
+  $('csv').addEventListener('click', function () {
+    var head = ['Name', 'Email', 'Age', 'Gender', 'Focus', 'Food', 'Areas', 'Joined', 'Last active'];
+    var lines = [head.map(cell).join(',')].concat(filtered().map(function (u) { return [u.name, u.email, u.age, u.gender, u.condition, u.foodPref, (u.goals || []).join(' | '), date(u.createdAt), date(u.lastActive)].map(cell).join(','); }));
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'caremate-users-' + new Date().toISOString().slice(0, 10) + '.csv'; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  });
+
   if (tok()) load();
 })();
 </script>
