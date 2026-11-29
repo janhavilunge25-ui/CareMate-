@@ -419,7 +419,10 @@ const server = http.createServer(async (req, res) => {
     process.env.ADMIN_EMAIL ||
     (ADMIN_EMAILS[0] && ADMIN_EMAILS[0]) ||
     '').trim().toLowerCase();
-  if (!emailOk(email) || !ADMIN_EMAIL.includes(email)) { console.log('[CareMate] ADMIN_RESET_PASSWORD ignored: the email must be listed in ADMIN_EMAIL.'); return; }
+  if (!emailOk(email) || !ADMIN_EMAILS.includes(email)) {
+  console.log('[CareMate] Admin reset ignored: email must be listed in ADMIN_EMAILS.');
+  return;
+}
   if (pw.length < 6 || pw.length > 128) { console.log('[CareMate] ADMIN_RESET_PASSWORD ignored: use 6 to 128 characters.'); return; }
   try {
     const u = store.findByEmail(email);
