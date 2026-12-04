@@ -34,7 +34,9 @@
     try { res = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), keepalive: true }); }
     catch (e) { return { offline: true }; }                                  // server not running / no internet
     const data = await res.json().catch(() => ({}));
-    return res.ok ? { ok: true, data } : { status: res.status, error: data.error || 'Something went wrong. Please try again.' };
+    if (res.status === 403 && data.code === 'blocked') { blocked(data.error); return { status: 403, code: 'blocked', error: data.error }; }
+    if (res.status === 402) document.dispatchEvent(new CustomEvent('caremate-paywall'));          // trial over: the page shows the subscription screen
+    return res.ok ? { ok: true, data } : { status: res.status, code: data.code, error: data.error || 'Something went wrong. Please try again.' };
   }
 
   /* ---------- write-through ---------- */
@@ -56,6 +58,21 @@
     if (this === localStorage && k === 'careMateUser') endSession();         // the pages' "Log out" removes this key
   };
   const flush = () => Promise.all(json(DIRTY, []).map(push));
+
+  /* ---------- blocked by the admin ---------- */
+  const MSG_KEY = 'cmNotice';
+  function notice(text) {
+    if (!text || !document.body) return;
+    const n = document.createElement('div'); n.className = 'cm-notice'; n.setAttribute('role', 'alert');
+    n.innerHTML = '<i class="fa-solid fa-ban"></i><span></span><button type="button" aria-label="Dismiss">&times;</button>';
+    n.querySelector('span').textContent = text; n.querySelector('button').onclick = () => n.remove(); document.body.appendChild(n);
+  }
+  function blocked(text) {
+    del(TOKEN); clearLocal();
+    try { nativeDel.call(localStorage, 'careMateUser'); sessionStorage.setItem(MSG_KEY, text || 'Your account has been blocked by the CareMate admin.'); } catch (e) {}
+    if (!/index\.html$|\/$/.test(location.pathname)) location.replace('index.html'); else { notice(text); sessionStorage.removeItem(MSG_KEY); }
+  }
+  document.addEventListener('DOMContentLoaded', () => { let m = null; try { m = sessionStorage.getItem(MSG_KEY); sessionStorage.removeItem(MSG_KEY); } catch (e) {} notice(m); });
 
   /* ---------- session ---------- */
   function clearLocal() { LOCAL_KEYS.forEach(del); del(DIRTY); }
@@ -86,12 +103,13 @@
     if (!r.ok) return r;
     const { token: t, user, data } = r.data;
     const local = keepLocal ? Object.fromEntries(LOCAL_KEYS.map(k => [k, get(k)])) : null;
-    clearLocal(); set(TOKEN, t); set('careMateUser', JSON.stringify({ name: user.name, email: user.email }));
+    clearLocal(); set(TOKEN, t); set('careMateUser', JSON.stringify({ name: user.name, email: user.email, admin: !!user.admin }));
+    status = user.access || null;
     sessionStorage.removeItem('cmExpired');
     if (keepLocal) { LOCAL_KEYS.forEach(k => { if (local[k] !== null) set(k, local[k]); }); set(DIRTY, JSON.stringify(LOCAL_KEYS.filter(k => local[k] !== null))); flush(); }
     else hydrate(data, true);
     const p = json('careMateProfile', null);
-    return { ok: true, hasPlan: !!(p && p.goals && p.goals.length) };
+    return { ok: true, admin: !!user.admin, hasPlan: !!(p && p.goals && p.goals.length) };
   }
 
   /* pull the latest from the server (other device, other tab) and tell the page */
@@ -118,6 +136,20 @@
     return true;
   }
 
-  window.CareMateAPI = { auth, refresh, wipeRemote, request, loggedIn: () => !!token(), base: BASE };
-  if (token()) { flush(); }
+  /* trial / subscription state of the signed-in user: { state: 'trial'|'active'|'expired'|'admin', daysLeft, endsAt } */
+  let status = null;
+  async function checkStatus() {
+    if (!token()) return null;
+    const r = await request('GET', '/api/me');
+    if (r.status === 401) { expire(); return null; }
+    if (r.ok) {
+      status = r.data.user.access || null;
+      try { const u = JSON.parse(get('careMateUser') || 'null'); if (u && u.admin !== !!r.data.user.admin) { u.admin = !!r.data.user.admin; set('careMateUser', JSON.stringify(u)); } } catch (e) {}
+      document.dispatchEvent(new CustomEvent('caremate-status', { detail: status }));
+    }
+    return status;
+  }
+
+  window.CareMateAPI = { auth, refresh, wipeRemote, request, checkStatus, status: () => status, loggedIn: () => !!token(), base: BASE };
+  if (token()) { flush(); checkStatus(); document.addEventListener('visibilitychange', () => { if (!document.hidden) checkStatus(); }); }
 })();

@@ -57,3 +57,19 @@ CREATE TABLE IF NOT EXISTS user_kv (
   value   TEXT    NOT NULL,
   PRIMARY KEY (user_id, key)
 );
+
+-- Subscription payments. The user pays through the owner's scanner (UPI QR), submits the payment reference,
+-- and the owner approves it in the admin panel, which switches the subscription on.
+CREATE TABLE IF NOT EXISTS payments (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  plan       TEXT    NOT NULL,
+  amount     INTEGER NOT NULL,               -- rupees
+  days       INTEGER NOT NULL,               -- access days this payment buys
+  reference  TEXT    NOT NULL,               -- UPI transaction / UTR number typed by the user
+  status     TEXT    NOT NULL DEFAULT 'pending',   -- pending | approved | rejected
+  created_at TEXT    NOT NULL DEFAULT (datetime('now')),
+  decided_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_payments_user ON payments(user_id);
+CREATE INDEX IF NOT EXISTS idx_payments_status ON payments(status);

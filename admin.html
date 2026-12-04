@@ -61,9 +61,31 @@ h3{margin:18px 0 8px;font-size:1rem}
 pre{white-space:pre-wrap;word-break:break-word;background:var(--mint);border-radius:12px;padding:12px;font-size:.8rem;max-height:340px;overflow:auto}
 .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
 .hide{display:none!important}
+header{position:sticky;top:0;z-index:20;background:var(--mint);padding:8px 0;margin-bottom:10px}
+header h1 small{display:block;font-size:.72rem;font-weight:500;color:var(--mut);letter-spacing:.02em}
+.stats{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.stat{display:flex;flex-direction:column;gap:2px;position:relative;overflow:hidden}
+.stat:before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--teal);opacity:.85}
+.stat.s-trial:before{background:#d98a00}.stat.s-active:before{background:#1f8a4c}.stat.s-expired:before{background:#7a8a8b}.stat.s-blocked:before{background:var(--bad)}
+.tabs{display:flex;gap:6px;margin-bottom:14px;border-bottom:1px solid var(--line)}
+.tabs button{background:none;color:var(--mut);border-radius:10px 10px 0 0;min-height:42px;padding:8px 16px;border-bottom:3px solid transparent}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--teal)}
+.tabs .pill{display:inline-block;min-width:20px;padding:0 6px;margin-left:6px;border-radius:999px;background:var(--bad);color:#fff;font-size:.72rem;line-height:20px;text-align:center}
+.badge{display:inline-block;border-radius:999px;padding:3px 10px;font-size:.72rem;font-weight:600;white-space:nowrap}
+.b-trial{background:#fff3d6;color:#8a5a00}.b-active{background:#dff3e7;color:#146c3a}.b-expired{background:#eceff0;color:#4d5d5e}.b-blocked{background:#fdecea;color:var(--bad)}.b-admin{background:var(--mint);color:var(--teal)}
+.b-pending{background:#fff3d6;color:#8a5a00}.b-approved{background:#dff3e7;color:#146c3a}.b-rejected{background:#fdecea;color:var(--bad)}
+button.danger{background:var(--bad)}button.good{background:#1f8a4c}
+button.sm{min-height:34px;padding:5px 12px;font-size:.82rem;border-radius:10px}
+tr.isblocked td{opacity:.62}
+.panel{border:1px solid var(--line);border-radius:14px;padding:14px;margin:14px 0;background:#fafdfd}
+.panel h3{margin-top:0}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.row select,.row input{width:auto;flex:0 1 170px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 18px;border-radius:12px;font-size:.9rem;z-index:50;box-shadow:0 8px 24px rgba(3,23,22,.3)}
+.toast.bad{background:var(--bad)}
+.empty{text-align:center;color:var(--mut);padding:26px 10px}
 .spin{display:inline-block;width:1em;height:1em;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .7s linear infinite;vertical-align:-.15em}
 @keyframes sp{to{transform:rotate(360deg)}}
-@media(max-width:860px){.stats{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:700px){
   .tablewrap{display:none}.list{display:block}
   dl{grid-template-columns:1fr;gap:2px}dd{margin-bottom:10px}
@@ -76,14 +98,14 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--mint);border-rad
 <body>
 <div class="wrap">
   <header>
-    <h1><img src="logo-small.png" alt="" width="44" height="29"> <span>CareMate admin</span></h1>
-    <div id="who" class="hide"><span class="note" id="whoMail"></span> <button class="ghost" id="out" type="button">Log out</button></div>
+    <h1><img src="logo-small.png" alt="" width="44" height="29"> <span>CareMate Admin<small>Users, access and subscriptions</small></span></h1>
+    <div id="who" class="hide"><span class="note" id="whoMail"></span> <a href="index.html"><button class="ghost" type="button">Website</button></a> <button class="ghost" id="out" type="button">Log out</button></div>
   </header>
 
   <!-- sign in -->
   <section class="card login" id="loginBox">
     <h2>Owner sign in</h2>
-    <p class="note">Only the CareMate owner account can open this page. Other users never see any data here.</p>
+    <p class="note">Only the CareMate owner account can open this page. Other users never see any data here. You can also just log in on the main website with the owner email.</p>
     <form id="loginForm" autocomplete="on">
       <label for="em">Email</label><input id="em" type="email" inputmode="email" autocomplete="username" required>
       <label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required>
@@ -113,16 +135,23 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--mint);border-rad
   <!-- list of users -->
   <section class="hide" id="listBox">
     <div class="stats" id="stats" aria-live="polite"></div>
-    <div class="card">
+    <div class="tabs" role="tablist"><button type="button" class="on" id="tabUsers" role="tab">Users</button><button type="button" id="tabPay" role="tab">Payments <span class="pill hide" id="payPill">0</span></button></div>
+    <div class="card" id="usersCard">
       <div class="bar">
         <input id="q" type="search" placeholder="Search by name, email or focus" aria-label="Search users">
+        <select id="filter" aria-label="Filter by status"><option value="">All users</option><option value="trial">On free trial</option><option value="active">Subscribed</option><option value="expired">Trial ended</option><option value="blocked">Blocked</option></select>
         <select id="sort" aria-label="Sort users"><option value="new">Newest first</option><option value="active">Recently active</option><option value="name">Name A to Z</option></select>
         <button class="ghost" id="reload" type="button">Refresh</button>
         <button class="ghost" id="csv" type="button">Export CSV</button>
       </div>
       <p class="count" id="count"></p>
-      <div class="tablewrap"><table><thead><tr><th>Name</th><th>Email</th><th>Focus</th><th>Areas</th><th>Joined</th><th>Last active</th></tr></thead><tbody id="rows"></tbody></table></div>
+      <div class="tablewrap"><table><thead><tr><th>Name</th><th>Email</th><th>Status</th><th>Focus</th><th>Joined</th><th>Last active</th></tr></thead><tbody id="rows"></tbody></table></div>
       <div class="list" id="cards"></div>
+    </div>
+    <div class="card hide" id="payCard">
+      <p class="count">Payments made through your scanner. Check the amount and reference in your bank / UPI app, then approve to switch the subscription on.</p>
+      <div class="tablewrap"><table><thead><tr><th>User</th><th>Plan</th><th>Amount</th><th>Reference</th><th>Submitted</th><th>Status</th><th></th></tr></thead><tbody id="payRows"></tbody></table></div>
+      <div class="list" id="payCards"></div>
     </div>
   </section>
 
@@ -139,10 +168,12 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--mint);border-rad
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var TOKEN = 'cmAdminToken', users = [], mail = '';
-  var tok = function () { try { return sessionStorage.getItem(TOKEN); } catch (e) { return null; } };
+  var TOKEN = 'cmAdminToken', users = [], payments = [], mail = '', plans = {};
+  /* Signing in on the main website with the admin email is enough: the same session opens this panel. */
+  var tok = function () { try { return sessionStorage.getItem(TOKEN) || localStorage.getItem('careMateToken'); } catch (e) { return null; } };
+  var toastT; function toast(m, bad) { var t = document.getElementById('toast') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'toast' })); t.className = 'toast' + (bad ? ' bad' : ''); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, 3200); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  function toDate(s) { if (!s) return null; var d = new Date(String(s).replace(' ', 'T') + (/Z|[+-]\d\d:?\d\d$/.test(String(s)) ? '' : 'Z')); return isNaN(d) ? null : d; }
+  function toDate(s) { if (!s) return null; if (typeof s === 'number') return new Date(s); var d = new Date(String(s).replace(' ', 'T') + (/Z|[+-]\d\d:?\d\d$/.test(String(s)) ? '' : 'Z')); return isNaN(d) ? null : d; }
   function date(s) { var d = toDate(s); return d ? d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—'; }
   function ago(s) {
     var d = toDate(s); if (!d) return '—';
@@ -167,9 +198,9 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--mint);border-rad
     $('who').classList.toggle('hide', which === 'loginBox' || which === 'resetBox');
   }
   /* signing out also wipes every user detail from the page, so nothing stays in the DOM */
-  function signedOut(msg) {
-    try { sessionStorage.removeItem(TOKEN); } catch (e) {}
-    users = []; mail = ''; $('rows').innerHTML = ''; $('cards').innerHTML = ''; $('detail').innerHTML = ''; $('stats').innerHTML = ''; $('whoMail').textContent = '';
+  function signedOut(msg, full) {
+    try { sessionStorage.removeItem(TOKEN); if (full) { localStorage.removeItem('careMateToken'); localStorage.removeItem('careMateUser'); } } catch (e) {}
+    users = []; payments = []; mail = ''; $('rows').innerHTML = ''; $('cards').innerHTML = ''; $('payRows').innerHTML = ''; $('payCards').innerHTML = ''; $('detail').innerHTML = ''; $('stats').innerHTML = ''; $('whoMail').textContent = '';
     show('loginBox'); $('err').textContent = msg || ''; $('err').className = 'err'; history.replaceState(null, '', location.pathname);
   }
 
@@ -209,22 +240,28 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--mint);border-rad
   /* ---------- users ---------- */
   async function load() {
     var btn = $('reload'); if (btn) { btn.disabled = true; }
-    try { users = (await api('/api/admin/users')).users || []; }
+    try { var r = await api('/api/admin/users'); users = r.users || []; plans = r.plans || {}; payments = (await api('/api/admin/payments')).payments || []; }
     catch (x) { if (btn) btn.disabled = false; return signedOut(x.status === 401 || x.status === 404 ? 'Please sign in with the owner account.' : x.message); }
     if (btn) btn.disabled = false;
     if (!mail) { try { mail = (await api('/api/me')).user.email; } catch (x) {} }
     $('whoMail').textContent = mail || 'Owner';
-    show('listBox'); draw(); route();
+    show('listBox'); draw(); drawPay(); route();
   }
   function stats() {
-    var week = Date.now() - 7 * 864e5, within = function (s) { var d = toDate(s); return d && d.getTime() >= week; };
-    var items = [[users.length, 'Total users'], [users.filter(function (u) { return u.hasProfile; }).length, 'Profile filled'],
-      [users.filter(function (u) { return within(u.lastActive); }).length, 'Active last 7 days'], [users.filter(function (u) { return within(u.createdAt); }).length, 'New last 7 days']];
-    $('stats').innerHTML = items.map(function (i) { return '<div class="stat"><b>' + i[0] + '</b><span>' + i[1] + '</span></div>'; }).join('');
+    var week = Date.now() - 7 * 864e5, within = function (v) { var d = toDate(v); return d && d.getTime() >= week; };
+    var n = function (st) { return users.filter(function (u) { return u.status === st; }).length; };
+    var items = [[users.length, 'Total users', ''], [n('trial'), 'On free trial', 's-trial'], [n('active'), 'Subscribed', 's-active'], [n('expired'), 'Trial ended', 's-expired'],
+      [n('blocked'), 'Blocked', 's-blocked'], [users.filter(function (u) { return within(u.lastActive); }).length, 'Active last 7 days', ''], [users.filter(function (u) { return within(u.createdAt); }).length, 'New last 7 days', '']];
+    $('stats').innerHTML = items.map(function (i) { return '<div class="stat ' + i[2] + '"><b>' + i[0] + '</b><span>' + i[1] + '</span></div>'; }).join('');
+    var pend = payments.filter(function (p) { return p.status === 'pending'; }).length;
+    $('payPill').textContent = pend; $('payPill').classList.toggle('hide', !pend);
   }
+  var LABEL = { trial: 'Free trial', active: 'Subscribed', expired: 'Trial ended', blocked: 'Blocked', admin: 'Owner' };
+  function badge(u) { var d = u.status === 'trial' || u.status === 'active' ? ' · ' + u.daysLeft + 'd left' : ''; return '<span class="badge b-' + esc(u.status) + '">' + (LABEL[u.status] || u.status) + d + '</span>'; }
   function filtered() {
     var f = $('q').value.trim().toLowerCase(), s = $('sort').value;
-    var rows = users.filter(function (u) { return !f || (u.name + ' ' + u.email + ' ' + (u.condition || '')).toLowerCase().indexOf(f) > -1; });
+    var st = $('filter').value;
+    var rows = users.filter(function (u) { return (!st || u.status === st) && (!f || (u.name + ' ' + u.email + ' ' + (u.condition || '')).toLowerCase().indexOf(f) > -1); });
     rows.sort(function (a, b) {
       if (s === 'name') return String(a.name).localeCompare(String(b.name));
       if (s === 'active') return (toDate(b.lastActive) || 0) - (toDate(a.lastActive) || 0);
@@ -237,27 +274,71 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--mint);border-rad
     stats(); var rows = filtered();
     $('count').textContent = rows.length + ' of ' + users.length + ' users';
     $('rows').innerHTML = rows.map(function (u) {
-      return '<tr data-id="' + u.id + '" tabindex="0" role="button" aria-label="Open ' + esc(u.name) + '"><td><b>' + esc(u.name) + '</b></td><td class="em">' + esc(u.email) + '</td><td>' + esc(u.condition || '—') + '</td><td>' +
-        (areas(u) || '—') + '</td><td>' + date(u.createdAt) + '</td><td>' + ago(u.lastActive) + '</td></tr>';
+      return '<tr data-id="' + u.id + '" class="' + (u.blocked ? 'isblocked' : '') + '" tabindex="0" role="button" aria-label="Open ' + esc(u.name) + '"><td><b>' + esc(u.name) + '</b></td><td class="em">' + esc(u.email) + '</td><td>' + badge(u) + '</td><td>' +
+        esc(u.condition || '—') + '</td><td>' + date(u.createdAt) + '</td><td>' + ago(u.lastActive) + '</td></tr>';
     }).join('') || '<tr><td colspan="6">' + (users.length ? 'No users match your search.' : 'No users yet.') + '</td></tr>';
     $('cards').innerHTML = rows.map(function (u) {
       return '<div class="u" data-id="' + u.id + '" tabindex="0" role="button"><b>' + esc(u.name) + '</b><small>' + esc(u.email) + '</small><div style="margin-top:6px">' +
-        (u.condition ? '<span class="tag">' + esc(u.condition) + '</span>' : '') + areas(u) + (u.hasProfile ? '' : '<span class="tag warn">No profile yet</span>') +
+        badge(u) + ' ' + (u.condition ? '<span class="tag">' + esc(u.condition) + '</span>' : '') + (u.hasProfile ? '' : '<span class="tag warn">No profile yet</span>') +
         '</div><small>Joined ' + date(u.createdAt) + ' · Active ' + ago(u.lastActive) + '</small></div>';
     }).join('') || '<p class="note">' + (users.length ? 'No users match your search.' : 'No users yet.') + '</p>';
   }
+
+  /* ---------- payments ---------- */
+  function drawPay() {
+    stats();
+    var rows = payments.map(function (p) {
+      var act = p.status === 'pending' ? '<button class="sm good" data-pay="' + p.id + '" data-a="approve" type="button">Approve</button> <button class="sm ghost" data-pay="' + p.id + '" data-a="reject" type="button">Reject</button>' : '';
+      return { p: p, act: act };
+    });
+    $('payRows').innerHTML = rows.map(function (r) { var p = r.p;
+      return '<tr><td><b>' + esc(p.name) + '</b><br><small class="note">' + esc(p.email) + '</small></td><td>' + esc((plans[p.plan] || {}).label || p.plan) + '</td><td>₹' + p.amount + '</td><td class="em">' + esc(p.reference) + '</td><td>' + date(p.createdAt) + '</td><td><span class="badge b-' + esc(p.status) + '">' + esc(p.status) + '</span></td><td>' + r.act + '</td></tr>';
+    }).join('') || '<tr><td colspan="7" class="empty">No payments yet.</td></tr>';
+    $('payCards').innerHTML = rows.map(function (r) { var p = r.p;
+      return '<div class="u" style="cursor:default"><b>' + esc(p.name) + ' · ₹' + p.amount + '</b><small>' + esc(p.email) + '</small><small>Ref ' + esc(p.reference) + ' · ' + date(p.createdAt) + '</small><div style="margin:6px 0"><span class="badge b-' + esc(p.status) + '">' + esc(p.status) + '</span></div>' + r.act + '</div>';
+    }).join('') || '<p class="empty">No payments yet.</p>';
+  }
+  async function decide(e) {
+    var b = e.target.closest('[data-pay]'); if (!b) return;
+    var ok = b.getAttribute('data-a') === 'approve';
+    if (!confirm(ok ? 'Approve this payment and switch the subscription on?' : 'Reject this payment?')) return;
+    try { await api('/api/admin/payments/' + b.getAttribute('data-pay'), { method: 'POST', body: { action: b.getAttribute('data-a') } }); toast(ok ? 'Payment approved. Subscription is on.' : 'Payment rejected.'); await load(); }
+    catch (x) { toast(x.message, true); }
+  }
+  $('payRows').addEventListener('click', decide); $('payCards').addEventListener('click', decide);
+  function tab(which) {
+    var p = which === 'pay'; $('tabPay').classList.toggle('on', p); $('tabUsers').classList.toggle('on', !p);
+    $('payCard').classList.toggle('hide', !p); $('usersCard').classList.toggle('hide', p);
+  }
+  $('tabUsers').addEventListener('click', function () { tab('users'); }); $('tabPay').addEventListener('click', function () { tab('pay'); });
 
   /* ---------- one user (browser Back returns to the list) ---------- */
   function openUser(id) {
     api('/api/admin/users/' + id).then(function (d) {
       var p = d.profile || {}, u = d.user, row = users.filter(function (x) { return x.id === u.id; })[0] || {};
-      var days = Object.keys(d.recentLog || {}), rows = [['Name', u.name], ['Email', u.email], ['Joined', date(u.createdAt)], ['Last active', row.lastActive ? ago(row.lastActive) : ''],
+      var days = Object.keys(d.recentLog || {}), rows = [['Name', u.name], ['Email', u.email], ['Joined', date(u.createdAt)], ['Last login', row.lastLogin ? ago(row.lastLogin) : ''], ['Last active', row.lastActive ? ago(row.lastActive) : ''],
         ['Full name', p.fullName], ['Age', p.age], ['Weight (kg)', p.weight], ['Height (cm)', p.height], ['Gender', p.gender], ['Activity', p.activity],
         ['Health focus', p.condition], ['Food preference', p.foodPref], ['Care areas', (d.plan && d.plan.goals || p.goals || []).join(', ')], ['Notes', p.notes]];
-      $('detail').innerHTML = '<div class="dayhead"><h3 style="margin-top:14px">' + esc(u.name) + '</h3><div class="actions"><a href="mailto:' + esc(u.email) + '"><button class="ghost" type="button">Email user</button></a></div></div><dl>' +
-        rows.filter(function (r) { return r[1] !== '' && r[1] != null; }).map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl>' +
+      var a = u.access || {}, blocked = !!u.blocked, st = blocked ? 'blocked' : a.state;
+      var accessTxt = blocked ? 'Blocked. This user cannot log in or use the app.' : a.state === 'admin' ? 'Owner account (never limited).' : a.state === 'trial' ? 'Free trial, ' + a.daysLeft + ' day' + (a.daysLeft === 1 ? '' : 's') + ' left (ends ' + date(a.endsAt) + ').' :
+        a.state === 'active' ? 'Subscribed, ' + a.daysLeft + ' day' + (a.daysLeft === 1 ? '' : 's') + ' left (ends ' + date(a.endsAt) + ').' : 'Free trial ended on ' + date(a.endsAt) + '. A subscription is needed.';
+      var isOwner = a.state === 'admin';
+      var pays = (d.payments || []).map(function (p) { return '<tr><td>' + date(p.createdAt) + '</td><td>' + esc((plans[p.plan] || {}).label || p.plan) + '</td><td>₹' + p.amount + '</td><td class="em">' + esc(p.reference) + '</td><td><span class="badge b-' + esc(p.status) + '">' + esc(p.status) + '</span></td></tr>'; }).join('');
+      $('detail').innerHTML = '<div class="dayhead"><h3 style="margin-top:14px">' + esc(u.name) + ' <span class="badge b-' + st + '">' + (LABEL[st] || st) + '</span></h3><div class="actions"><a href="mailto:' + esc(u.email) + '"><button class="ghost" type="button">Email user</button></a>' +
+        (isOwner ? '' : '<button class="' + (blocked ? 'good' : 'danger') + '" id="blockBtn" type="button">' + (blocked ? 'Unblock user' : 'Block user') + '</button>') + '</div></div>' +
+        '<div class="panel"><h3>Access</h3><p class="note" style="margin-bottom:10px">' + esc(accessTxt) + '</p>' + (isOwner ? '' :
+        '<div class="row"><select id="grantDays" aria-label="Days to add"><option value="30">Add 30 days</option><option value="90">Add 90 days</option><option value="365">Add 365 days</option><option value="7">Add 7 days (extension)</option></select>' +
+        '<button class="sm" id="grantBtn" type="button">Give subscription</button><button class="sm ghost" id="revokeBtn" type="button">Remove subscription</button></div>') + '</div>' +
+        '<dl>' + rows.filter(function (r) { return r[1] !== '' && r[1] != null; }).map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl>' +
         (p && Object.keys(p).length ? '' : '<p class="note" style="margin-top:10px">This user has not filled in a health profile yet.</p>') +
+        (pays ? '<h3>Payments</h3><div class="tablewrap" style="display:block"><table><thead><tr><th>Date</th><th>Plan</th><th>Amount</th><th>Reference</th><th>Status</th></tr></thead><tbody>' + pays + '</tbody></table></div>' : '') +
         '<h3>Last 30 days of goals' + (days.length ? ' (' + days.length + ' day' + (days.length > 1 ? 's' : '') + ' logged)' : '') + '</h3><pre>' + esc(days.length ? JSON.stringify(d.recentLog, null, 1) : 'No daily goals logged yet.') + '</pre>';
+      var run = async function (path, body, msg) { try { await api(path, { method: 'POST', body: body }); toast(msg); await load(); openUser(u.id); } catch (x) { toast(x.message, true); } };
+      var bb = $('blockBtn'); if (bb) bb.onclick = function () {
+        if (!blocked && !confirm('Block ' + u.name + '? They will be signed out and cannot use the app until you unblock them.')) return;
+        run('/api/admin/users/' + u.id + '/block', { blocked: !blocked }, blocked ? 'User unblocked.' : 'User blocked.'); };
+      var gb = $('grantBtn'); if (gb) gb.onclick = function () { run('/api/admin/users/' + u.id + '/subscription', { days: +$('grantDays').value }, 'Subscription updated.'); };
+      var rb = $('revokeBtn'); if (rb) rb.onclick = function () { if (confirm('Remove this user\'s subscription?')) run('/api/admin/users/' + u.id + '/subscription', { days: 0 }, 'Subscription removed.'); };
       show('detailBox'); window.scrollTo(0, 0);
     }).catch(function (x) { if (x.status === 401 || x.status === 404) { if (x.status === 404 && /not found/i.test(x.message) && /user/i.test(x.message)) { alert(x.message); location.hash = ''; show('listBox'); } else signedOut('Session ended. Please sign in again.'); } else alert(x.message); });
   }
@@ -268,13 +349,13 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--mint);border-rad
   $('rows').addEventListener('click', pick); $('cards').addEventListener('click', pick); $('rows').addEventListener('keydown', key); $('cards').addEventListener('keydown', key);
 
   /* ---------- toolbar ---------- */
-  $('q').addEventListener('input', draw); $('sort').addEventListener('change', draw); $('reload').addEventListener('click', load);
+  $('q').addEventListener('input', draw); $('sort').addEventListener('change', draw); $('filter').addEventListener('change', draw); $('reload').addEventListener('click', load);
   $('back').addEventListener('click', function () { if (/^#u/.test(location.hash)) history.back(); else show('listBox'); });
-  $('out').addEventListener('click', async function () { try { await api('/api/logout', { method: 'POST' }); } catch (x) {} signedOut(''); });
+  $('out').addEventListener('click', async function () { try { await api('/api/logout', { method: 'POST' }); } catch (x) {} signedOut('', true); location.replace('index.html'); });
   function cell(v) { v = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }   /* quotes + blocks spreadsheet formula injection */
   $('csv').addEventListener('click', function () {
-    var head = ['Name', 'Email', 'Age', 'Gender', 'Focus', 'Food', 'Areas', 'Joined', 'Last active'];
-    var lines = [head.map(cell).join(',')].concat(filtered().map(function (u) { return [u.name, u.email, u.age, u.gender, u.condition, u.foodPref, (u.goals || []).join(' | '), date(u.createdAt), date(u.lastActive)].map(cell).join(','); }));
+    var head = ['Name', 'Email', 'Status', 'Access ends', 'Age', 'Gender', 'Focus', 'Food', 'Areas', 'Joined', 'Last active'];
+    var lines = [head.map(cell).join(',')].concat(filtered().map(function (u) { return [u.name, u.email, LABEL[u.status] || u.status, u.accessEnds ? date(u.accessEnds) : '', u.age, u.gender, u.condition, u.foodPref, (u.goals || []).join(' | '), date(u.createdAt), date(u.lastActive)].map(cell).join(','); }));
     var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
     a.download = 'caremate-users-' + new Date().toISOString().slice(0, 10) + '.csv'; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
   });

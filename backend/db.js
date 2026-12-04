@@ -12,6 +12,15 @@ const db = new DatabaseSync(DB_PATH);
 db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
 db.exec(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
 
+/* Upgrade older databases in place (adds the block / trial / subscription columns, existing users get a fresh 3-day trial). */
+(function migrate() {
+  const cols = db.prepare('PRAGMA table_info(users)').all().map(c => c.name);
+  if (!cols.includes('blocked'))   db.exec('ALTER TABLE users ADD COLUMN blocked INTEGER NOT NULL DEFAULT 0');
+  if (!cols.includes('trial_start')) { db.exec('ALTER TABLE users ADD COLUMN trial_start INTEGER'); db.prepare('UPDATE users SET trial_start = ? WHERE trial_start IS NULL').run(Date.now()); }
+  if (!cols.includes('sub_until')) db.exec('ALTER TABLE users ADD COLUMN sub_until INTEGER NOT NULL DEFAULT 0');
+  if (!cols.includes('last_login')) db.exec('ALTER TABLE users ADD COLUMN last_login INTEGER');
+})();
+
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const tx = fn => { db.exec('BEGIN'); try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } };
 
@@ -28,8 +37,8 @@ function verifyPassword(password, salt, hash) {
 /* ---------- users + sessions ---------- */
 const q = {
   userByEmail: db.prepare('SELECT * FROM users WHERE email = ?'),
-  userById:    db.prepare('SELECT id, name, email, created_at FROM users WHERE id = ?'),
-  addUser:     db.prepare('INSERT INTO users (name, email, password_hash, salt) VALUES (?, ?, ?, ?)'),
+  userById:    db.prepare('SELECT id, name, email, created_at, blocked, trial_start, sub_until FROM users WHERE id = ?'),
+  addUser:     db.prepare('INSERT INTO users (name, email, password_hash, salt, trial_start) VALUES (?, ?, ?, ?, ?)'),
   addSession:  db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)'),
   session:     db.prepare('SELECT user_id, expires_at FROM sessions WHERE token_hash = ?'),
   delSession:  db.prepare('DELETE FROM sessions WHERE token_hash = ?'),
@@ -37,6 +46,17 @@ const q = {
   delUser:     db.prepare('DELETE FROM users WHERE id = ?'),
   setPw:       db.prepare('UPDATE users SET password_hash = ?, salt = ? WHERE id = ?'),
   delUserSess: db.prepare('DELETE FROM sessions WHERE user_id = ?'),
+  setBlocked:  db.prepare('UPDATE users SET blocked = ? WHERE id = ?'),
+  setSub:      db.prepare('UPDATE users SET sub_until = ? WHERE id = ?'),
+  touchLogin:  db.prepare('UPDATE users SET last_login = ? WHERE id = ?'),
+  addPayment:  db.prepare('INSERT INTO payments (user_id, plan, amount, days, reference) VALUES (?, ?, ?, ?, ?)'),
+  payById:     db.prepare('SELECT * FROM payments WHERE id = ?'),
+  payUser:     db.prepare('SELECT id, plan, amount, days, reference, status, created_at AS createdAt FROM payments WHERE user_id = ? ORDER BY id DESC LIMIT 10'),
+  payPending:  db.prepare("SELECT id FROM payments WHERE user_id = ? AND status = 'pending'"),
+  payDecide:   db.prepare("UPDATE payments SET status = ?, decided_at = datetime('now') WHERE id = ? AND status = 'pending'"),
+  payAll:      db.prepare(`SELECT p.id, p.user_id AS userId, u.name, u.email, p.plan, p.amount, p.days, p.reference, p.status, p.created_at AS createdAt
+                           FROM payments p JOIN users u ON u.id = p.user_id
+                           ORDER BY (p.status = 'pending') DESC, p.id DESC LIMIT 200`),
   delOtherSess:db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?'),
 
   getProfile:  db.prepare('SELECT data FROM profiles WHERE user_id = ?'),
@@ -55,7 +75,7 @@ const q = {
   getKv:       db.prepare('SELECT key, value FROM user_kv WHERE user_id = ?'),
   setKv:       db.prepare(`INSERT INTO user_kv (user_id, key, value) VALUES (?, ?, ?)
                            ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value`),
-  adminUsers:  db.prepare(`SELECT u.id, u.name, u.email, u.created_at AS createdAt,
+  adminUsers:  db.prepare(`SELECT u.id, u.name, u.email, u.created_at AS createdAt, u.blocked, u.trial_start AS trialStart, u.sub_until AS subUntil, u.last_login AS lastLogin,
                              p.data AS profile, p.updated_at AS profileUpdated, pl.goals AS goals,
                              (SELECT MAX(updated_at) FROM daily_log WHERE user_id = u.id) AS lastLog
                            FROM users u LEFT JOIN profiles p ON p.user_id = u.id LEFT JOIN plans pl ON pl.user_id = u.id
@@ -69,7 +89,7 @@ module.exports = {
   db, tx,
   createUser(name, email, password) {
     const { salt, hash } = hashPassword(password);
-    const r = q.addUser.run(name, email, hash, salt);
+    const r = q.addUser.run(name, email, hash, salt, Date.now());
     return Number(r.lastInsertRowid);
   },
   findByEmail: email => q.userByEmail.get(email),
@@ -119,8 +139,19 @@ module.exports = {
   adminList: () => q.adminUsers.all().map(r => {
     const p = parse(r.profile, null) || {}, g = parse(r.goals, null) || p.goals || [];
     return { id: r.id, name: r.name, email: r.email, createdAt: r.createdAt, age: p.age || '', gender: p.gender || '', condition: p.condition || '',
-             foodPref: p.foodPref || '', goals: g, hasProfile: !!r.profile, lastActive: r.lastLog || r.profileUpdated || r.createdAt };
+             foodPref: p.foodPref || '', goals: g, hasProfile: !!r.profile, lastActive: r.lastLog || r.profileUpdated || r.createdAt,
+             blocked: !!r.blocked, trialStart: r.trialStart, subUntil: r.subUntil, lastLogin: r.lastLogin };
   }),
+
+  setBlocked: (id, on) => q.setBlocked.run(on ? 1 : 0, id),
+  setSubUntil: (id, ms) => q.setSub.run(ms, id),
+  touchLogin: id => q.touchLogin.run(Date.now(), id),
+  addPayment: (uid, plan, amount, days, ref) => Number(q.addPayment.run(uid, plan, amount, days, ref).lastInsertRowid),
+  hasPendingPayment: uid => !!q.payPending.get(uid),
+  userPayments: uid => q.payUser.all(uid),
+  allPayments: () => q.payAll.all(),
+  getPayment: id => q.payById.get(id),
+  decidePayment: (id, status) => Number(q.payDecide.run(status, id).changes),
 
   wipeData: id => tx(() => q.wipe.forEach(s => s.run(id)))
 };

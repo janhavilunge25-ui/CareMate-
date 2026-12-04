@@ -1,7 +1,7 @@
 'use strict';
 /* Smoke test: node --no-warnings test.js  (uses an in-memory database) */
 process.env.DB_PATH = ':memory:';
-process.env.ADMIN_EMAIL = 'owner@example.com';
+process.env.ADMIN_EMAIL = 'owner@example.com'; process.env.THROTTLE_MAX = '200';
 const http = require('node:http');
 const fakeAI = http.createServer((req, res) => { let b = ''; req.on('data', c => b += c); req.on('end', () => { const j = JSON.parse(b); res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ content: [{ type: 'text', text: JSON.stringify({ reply: 'Try dal and curd. (' + j.messages.length + ' msgs; ' + (j.system.includes('Never recommend') ? 'rules sent' : 'NO RULES') + ')', follow_ups: ['Do you eat eggs?'] }) }] })); }); });
 const assert = require('node:assert');
@@ -60,6 +60,40 @@ server.listen(0, async () => {
     const det = await call('GET', '/api/admin/users/' + reg.body.user.id, null, own.body.token);
     assert.equal(det.status, 200); assert.equal(det.body.user.email, 'asha@example.com'); assert.equal(det.body.profile.fullName, 'Asha Patil');
     assert.equal((await call('GET', '/api/admin/users/999', null, own.body.token)).status, 404);
+
+    // ---- block / unblock (owner only) ----
+    const ownTok = own.body.token;
+    assert.equal((await call('POST', '/api/admin/users/' + reg.body.user.id + '/block', { blocked: true }, t)).status, 404);          // normal user cannot block anyone
+    assert.equal((await call('POST', '/api/admin/users/' + own.body.user.id + '/block', { blocked: true }, ownTok)).status, 400);     // owner cannot block self
+    const t2 = (await call('POST', '/api/login', { email: 'asha@example.com', password: 'secret1' })).body.token;
+    assert.equal((await call('POST', '/api/admin/users/' + reg.body.user.id + '/block', { blocked: true }, ownTok)).status, 200);
+    const blk = await call('GET', '/api/me', null, t2); assert.equal(blk.status, 403); assert.equal(blk.body.code, 'blocked');      // existing session stops at once
+    const blk2 = await call('POST', '/api/login', { email: 'asha@example.com', password: 'secret1' }); assert.equal(blk2.status, 403); assert.equal(blk2.body.code, 'blocked');
+    assert.equal((await call('GET', '/api/admin/users', null, ownTok)).body.users.find(u => u.email === 'asha@example.com').status, 'blocked');
+    assert.equal((await call('POST', '/api/admin/users/' + reg.body.user.id + '/block', { blocked: false }, ownTok)).status, 200);
+    assert.equal((await call('GET', '/api/me', null, t2)).status, 200);                                                              // other emails / unblocked users work normally
+
+    // ---- 3-day trial, then subscription ----
+    const me = (await call('GET', '/api/me', null, t2)).body.user; assert.equal(me.access.state, 'trial'); assert.equal(me.access.daysLeft, 3);
+    assert.equal(own.body.user.access.state, 'admin');
+    const store = require('./db'); const uid = reg.body.user.id;
+    store.db.prepare('UPDATE users SET trial_start = ? WHERE id = ?').run(Date.now() - 4 * 864e5, uid);                             // pretend the trial ended
+    assert.equal((await call('GET', '/api/me', null, t2)).body.user.access.state, 'expired');
+    const gate = await call('GET', '/api/sync', null, t2); assert.equal(gate.status, 402); assert.equal(gate.body.code, 'subscription_required');
+    assert.equal((await call('PUT', '/api/log', { log: {} }, t2)).status, 402);
+    assert.equal((await call('GET', '/api/subscription', null, t2)).status, 200);                                                    // payment screen still works
+    assert.equal((await call('POST', '/api/subscription/claim', { plan: 'monthly', reference: '12' }, t2)).status, 400);
+    assert.equal((await call('POST', '/api/subscription/claim', { plan: 'nope', reference: '123456789012' }, t2)).status, 400);
+    assert.equal((await call('POST', '/api/subscription/claim', { plan: 'monthly', reference: '412345678901' }, t2)).status, 201);
+    assert.equal((await call('POST', '/api/subscription/claim', { plan: 'monthly', reference: '412345678902' }, t2)).status, 409);   // one pending at a time
+    assert.equal((await call('GET', '/api/admin/payments', null, t2)).status, 404);
+    const pays = (await call('GET', '/api/admin/payments', null, ownTok)).body.payments; assert.equal(pays[0].status, 'pending');
+    assert.equal((await call('POST', '/api/admin/payments/' + pays[0].id, { action: 'approve' }, ownTok)).status, 200);
+    assert.equal((await call('POST', '/api/admin/payments/' + pays[0].id, { action: 'approve' }, ownTok)).status, 409);             // cannot approve twice
+    const sub = (await call('GET', '/api/me', null, t2)).body.user.access; assert.equal(sub.state, 'active'); assert.equal(sub.daysLeft, 30);
+    assert.equal((await call('GET', '/api/sync', null, t2)).status, 200);
+    assert.equal((await call('POST', '/api/admin/users/' + uid + '/subscription', { days: 0 }, ownTok)).body.access.state, 'expired');   // owner can switch it off
+    assert.equal((await call('POST', '/api/admin/users/' + uid + '/subscription', { days: 10 }, ownTok)).body.access.state, 'active');
     // a user's own sync only ever holds their own data
     assert.equal((await call('GET', '/api/sync', null, own.body.token)).body.profile, null);
     // static files are compressed and cached

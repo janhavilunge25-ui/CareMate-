@@ -36,8 +36,9 @@ const ADMIN_EMAILS = String(process.env.ADMIN_EMAIL || '').split(',').map(x => x
 const isAdmin = u => !!u && ADMIN_EMAILS.includes(String(u.email).toLowerCase());
 
 /* ---------- helpers ---------- */
-class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
-const bad = (m, s = 400) => { throw new HttpError(s, m); };
+class HttpError extends Error { constructor(status, message, code) { super(message); this.status = status; this.code = code; } }
+const bad = (m, s = 400, code) => { throw new HttpError(s, m, code); };
+const BLOCKED_MSG = 'Your account has been blocked by the CareMate admin. Please contact support if you think this is a mistake.';
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.svg': 'image/svg+xml',
@@ -69,10 +70,11 @@ function readJson(req) {
 }
 
 /* login/register brute-force guard: 10 tries per 15 minutes per IP */
+const THROTTLE_MAX = +process.env.THROTTLE_MAX || 10;
 const hits = new Map();
 function throttle(ip) {
   const now = Date.now(), list = (hits.get(ip) || []).filter(t => now - t < 15 * 60e3);
-  if (list.length >= 10) bad('Too many attempts. Please wait a few minutes and try again.', 429);
+  if (list.length >= THROTTLE_MAX) bad('Too many attempts. Please wait a few minutes and try again.', 429);
   list.push(now); hits.set(ip, list);
 }
 setInterval(() => { const now = Date.now(); for (const [k, v] of hits) if (!v.some(t => now - t < 15 * 60e3)) hits.delete(k); }, 10 * 60e3).unref();
@@ -84,10 +86,29 @@ const dayOk = d => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d +
 const cleanDay = v => ({ water: int(v && v.water, 0, 40), meals: int(v && v.meals, 0, 10), yoga: int(v && v.yoga, 0, 1), calm: int(v && v.calm, 0, 1) });
 const GOALS = ['diet', 'yoga', 'meditation', 'dietitian'];
 
-const publicUser = u => ({ id: u.id, name: u.name, email: u.email, admin: isAdmin(u) });
+/* ---------- free trial + subscription ----------
+   Every new account gets TRIAL_DAYS of full access. After that a subscription is needed. The owner (ADMIN_EMAIL) is never limited.
+   Edit PLANS to change prices (rupees) and length. UPI_ID / UPI_NAME are only shown next to the scanner on the payment screen. */
+const DAY = 864e5, TRIAL_DAYS = +process.env.TRIAL_DAYS || 3;
+const PLANS = {
+  monthly:   { label: 'Monthly',   days: 30,  price: 199  },
+  quarterly: { label: '3 months',  days: 90,  price: 499  },
+  yearly:    { label: 'Yearly',    days: 365, price: 1499 }
+};
+/* -> { state: 'admin' | 'trial' | 'active' | 'expired', daysLeft, endsAt } */
+function access(u, now = Date.now()) {
+  if (isAdmin(u)) return { state: 'admin', daysLeft: null, endsAt: null };
+  const trialEnds = (u.trial_start || now) + TRIAL_DAYS * DAY, subEnds = u.sub_until || 0;
+  if (subEnds > now) return { state: 'active', daysLeft: Math.ceil((subEnds - now) / DAY), endsAt: subEnds };
+  if (trialEnds > now) return { state: 'trial', daysLeft: Math.ceil((trialEnds - now) / DAY), endsAt: trialEnds };
+  return { state: 'expired', daysLeft: 0, endsAt: Math.max(trialEnds, subEnds) };
+}
+const publicUser = u => ({ id: u.id, name: u.name, email: u.email, admin: isAdmin(u), access: access(u) });
 function snapshot(id) {
   return { profile: store.getProfile(id), plan: store.getPlan(id), log: store.getLog(id), reminders: store.getReminders(id), kv: store.getKv(id) };
 }
+
+const withStatus = r => { const a = access({ email: r.email, trial_start: r.trialStart, sub_until: r.subUntil }); return Object.assign({}, r, { status: r.blocked ? 'blocked' : a.state, daysLeft: a.daysLeft, accessEnds: a.endsAt }); };
 
 /* ---------- dashboard maths (same rules as the website) ---------- */
 const dkey = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -183,38 +204,21 @@ const crypto = require('node:crypto');
 const resets = new Map();                                   // email -> { hash, exp, tries }
 const RESET_MIN = 15;
 const sha256 = x => crypto.createHash('sha256').update(x).digest('hex');
-/* Sends the 6-digit code to the user's own email address.
-   Option A (recommended, works on Render free): Brevo email API. Set BREVO_API_KEY and MAIL_FROM (a sender email verified in Brevo).
-   Option B: EmailJS (same account as the Contact form); the template's "To Email" must be {{to_email}}. */
 async function sendResetEmail(user, code) {
   const e = process.env;
-  const text = 'Hi ' + user.name + ',\n\nYour CareMate password reset code is ' + code + '.\nIt works for ' + RESET_MIN + ' minutes. If you did not ask for this, you can ignore this email.\n\nCareMate - Better Habits, Healthier You';
-  const html = '<div style="font-family:Arial,sans-serif;max-width:420px;margin:auto;padding:24px;border:1px solid #d5e3e3;border-radius:14px">' +
-    '<h2 style="color:#0a7075;margin:0 0 8px">CareMate</h2><p>Hi ' + String(user.name).replace(/[<>&"]/g, '') + ',</p><p>Your password reset code is</p>' +
-    '<p style="font-size:34px;letter-spacing:8px;font-weight:700;margin:12px 0;color:#031716">' + code + '</p>' +
-    '<p style="color:#52696a;font-size:14px">It works for ' + RESET_MIN + ' minutes. If you did not ask for this, you can ignore this email.</p></div>';
-
-  if (e.BREVO_API_KEY && e.MAIL_FROM) {                                   // Option A
-    const r = await fetch(e.BREVO_URL || 'https://api.brevo.com/v3/smtp/email', {
-      method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json', 'api-key': e.BREVO_API_KEY }, signal: AbortSignal.timeout(15000),
-      body: JSON.stringify({ sender: { name: e.MAIL_FROM_NAME || 'CareMate', email: e.MAIL_FROM }, to: [{ email: user.email, name: user.name }],
-        subject: 'Your CareMate password reset code', htmlContent: html, textContent: text })
-    });
-    if (!r.ok) { console.log('[CareMate] Brevo refused the reset email: ' + r.status + ' ' + (await r.text().catch(() => ''))); throw new Error('Brevo ' + r.status); }
-    console.log('[CareMate] Reset code emailed to ' + user.email + ' via Brevo.');
-    return true;
-  }
-
-  const tpl = e.EMAILJS_RESET_TEMPLATE_ID || 'template_7n6qpik';             // Option B
+  /* Uses EMAILJS_RESET_TEMPLATE_ID if you made a special template; otherwise reuses the Contact form's template
+     (its "To Email" must be {{to_email}} in EmailJS so the code goes to the user). */
+  const tpl = e.EMAILJS_RESET_TEMPLATE_ID || 'template_7n6qpik';
+  const text = 'Your CareMate password reset code is ' + code + '. It works for ' + RESET_MIN + ' minutes. If you did not ask for this, you can ignore this email.';
   const payload = { service_id: e.EMAILJS_SERVICE_ID || 'service_4h46t3y', template_id: tpl, user_id: e.EMAILJS_PUBLIC_KEY || 'MG6nTVi7clYTBAYfh',
-    template_params: { to_email: user.email, to_name: user.name, code, minutes: RESET_MIN, from_name: 'CareMate', name: 'CareMate', user_name: 'CareMate',
-      topic: 'Password reset', title: 'Password reset', subject: 'Your CareMate password reset code', message: text } };
+    template_params: { to_email: user.email, to_name: user.name, code, minutes: RESET_MIN,
+      from_name: 'CareMate', name: 'CareMate', user_name: 'CareMate', topic: 'Password reset', title: 'Password reset',
+      subject: 'Your CareMate password reset code', message: text } };
   if (e.EMAILJS_PRIVATE_KEY) payload.accessToken = e.EMAILJS_PRIVATE_KEY;
   const r = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
     method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(15000), body: JSON.stringify(payload)
   });
   if (!r.ok) { console.log('[CareMate] EmailJS refused the reset email: ' + r.status + ' ' + (await r.text().catch(() => ''))); throw new Error('EmailJS ' + r.status); }
-  console.log('[CareMate] Reset code sent to ' + user.email + ' via EmailJS (it only reaches the user if the template To Email is {{to_email}}).');
   return true;
 }
 
@@ -224,7 +228,11 @@ async function api(req, res, url) {
   const ip = req.socket.remoteAddress || 'x';
   const header = req.headers.authorization || '';
   const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
-  const authed = () => store.userFromToken(token) || bad('Please log in again.', 401);
+  const authed = () => {
+    const u = store.userFromToken(token) || bad('Please log in again.', 401);
+    if (u.blocked && !isAdmin(u)) bad(BLOCKED_MSG, 403, 'blocked');          // a blocked user is stopped on every request, even with an old session
+    return u;
+  };
 
   if (route === 'GET /api/health') return send(res, 200, { ok: true });
 
@@ -244,7 +252,9 @@ async function api(req, res, url) {
     const b = await readJson(req), email = String(b.email || '').trim().toLowerCase(), pw = String(b.password || '');
     const u = emailOk(email) && pw ? store.findByEmail(email) : null;
     if (!u || !store.verifyPassword(pw, u.salt, u.password_hash)) bad('Incorrect email or password.', 401);
-    return send(res, 200, { token: store.createSession(u.id, SESSION_DAYS), user: publicUser(u), data: snapshot(u.id) });
+    if (u.blocked && !isAdmin(u)) bad(BLOCKED_MSG, 403, 'blocked');
+    store.touchLogin(u.id);
+    return send(res, 200, { token: store.createSession(u.id, SESSION_DAYS), user: publicUser(store.findById(u.id)), data: snapshot(u.id) });
   }
 
   if (route === 'POST /api/forgot') {
@@ -252,7 +262,6 @@ async function api(req, res, url) {
     const b = await readJson(req), email = String(b.email || '').trim().toLowerCase();
     if (!emailOk(email)) bad('Enter a valid email address.');
     const u = store.findByEmail(email);
-    if (!u) console.log('[CareMate] Password reset asked for ' + email + ' but no account has this email, so no code was sent.');
     if (u) {                                                          // same answer whether or not the account exists
       const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
       resets.set(email, { hash: sha256(email + ':' + code), exp: Date.now() + RESET_MIN * 60e3, tries: 0 });
@@ -283,15 +292,43 @@ async function api(req, res, url) {
   if (req.method === 'OPTIONS') return send(res, 204, '');
   const user = authed(), uid = user.id;
 
+  /* ----- subscription gate: after the trial, only account / payment routes work until a subscription is active ----- */
+  const OPEN_WHEN_EXPIRED = ['GET /api/me', 'POST /api/change-password', 'GET /api/subscription', 'POST /api/subscription/claim', 'DELETE /api/data', 'DELETE /api/me'];
+  if (!url.pathname.startsWith('/api/admin/') && access(user).state === 'expired' && !OPEN_WHEN_EXPIRED.includes(route))
+    bad('Your free trial has ended. Please subscribe to continue.', 402, 'subscription_required');
+
   /* ----- owner view: every other route only ever returns the logged-in user's OWN data ----- */
   if (url.pathname.startsWith('/api/admin/')) {
     if (!isAdmin(user)) bad('Not found.', 404);                      // 404 so normal users cannot even tell it exists
-    if (route === 'GET /api/admin/users') return send(res, 200, { users: store.adminList() });
+    if (route === 'GET /api/admin/users') return send(res, 200, { users: store.adminList().map(withStatus), trialDays: TRIAL_DAYS, plans: PLANS });
+    if (route === 'GET /api/admin/payments') return send(res, 200, { payments: store.allPayments() });
+    const pay = url.pathname.match(/^\/api\/admin\/payments\/(\d{1,12})$/);
+    if (req.method === 'POST' && pay) {
+      const b = await readJson(req), p = store.getPayment(+pay[1]); if (!p) bad('Payment not found.', 404);
+      if (!['approve', 'reject'].includes(b.action)) bad('action must be approve or reject.');
+      if (!store.decidePayment(p.id, b.action === 'approve' ? 'approved' : 'rejected')) bad('This payment was already handled.', 409);
+      if (b.action === 'approve') { const t = store.findById(p.user_id); store.setSubUntil(t.id, Math.max(Date.now(), t.sub_until || 0) + p.days * DAY); }
+      return send(res, 200, { ok: true });
+    }
+    const act = url.pathname.match(/^\/api\/admin\/users\/(\d{1,12})\/(block|subscription)$/);
+    if (req.method === 'POST' && act) {
+      const t = store.findById(+act[1]); if (!t) bad('User not found.', 404);
+      const b = await readJson(req);
+      if (act[2] === 'block') {
+        if (isAdmin(t)) bad('The owner account cannot be blocked.', 400);
+        store.setBlocked(t.id, !!b.blocked);
+        return send(res, 200, { ok: true, blocked: !!b.blocked });
+      }
+      const days = Math.round(Number(b.days));                                   // grant (or remove with 0) access by hand, e.g. after cash payment
+      if (!Number.isFinite(days) || days < 0 || days > 3650) bad('Days must be between 0 and 3650.');
+      store.setSubUntil(t.id, days === 0 ? 0 : Math.max(Date.now(), t.sub_until || 0) + days * DAY);
+      return send(res, 200, { ok: true, access: access(store.findById(t.id)) });
+    }
     const one = url.pathname.match(/^\/api\/admin\/users\/(\d{1,12})$/);
     if (req.method === 'GET' && one) {
       const target = store.findById(+one[1]); if (!target) bad('User not found.', 404);
       const log = store.getLog(target.id), days = Object.keys(log).sort().slice(-30);
-      return send(res, 200, { user: { id: target.id, name: target.name, email: target.email, createdAt: target.created_at },
+      return send(res, 200, { user: { id: target.id, name: target.name, email: target.email, createdAt: target.created_at, blocked: !!target.blocked, access: access(target) }, payments: store.userPayments(target.id),
         profile: store.getProfile(target.id), plan: store.getPlan(target.id), recentLog: Object.fromEntries(days.map(k => [k, log[k]])) });
     }
     bad('Not found.', 404);
@@ -309,6 +346,17 @@ async function api(req, res, url) {
   }
 
   if (route === 'GET /api/me') return send(res, 200, { user: publicUser(user) });
+  if (route === 'GET /api/subscription') return send(res, 200, { access: access(user), plans: PLANS, trialDays: TRIAL_DAYS, payments: store.userPayments(uid),
+    pay: { upiId: process.env.UPI_ID || '', payee: process.env.UPI_NAME || 'CareMate' } });
+  if (route === 'POST /api/subscription/claim') {
+    throttle(ip);
+    const b = await readJson(req), plan = PLANS[b.plan], ref = String(b.reference || '').trim();
+    if (!plan) bad('Please choose a plan.');
+    if (!/^[A-Za-z0-9-]{6,30}$/.test(ref)) bad('Enter the payment reference (UTR / transaction ID) shown in your payment app, 6 to 30 letters or digits.');
+    if (store.hasPendingPayment(uid)) bad('You already have a payment waiting for approval. We will activate it soon.', 409);
+    store.addPayment(uid, b.plan, plan.price, plan.days, ref);
+    return send(res, 201, { ok: true });
+  }
   if (route === 'GET /api/sync') return send(res, 200, snapshot(uid));
 
   if (route === 'GET /api/profile') return send(res, 200, { profile: store.getProfile(uid) });
@@ -421,7 +469,7 @@ const server = http.createServer(async (req, res) => {
     }
     serveStatic(req, res, url);
   } catch (e) {
-    if (e instanceof HttpError) return send(res, e.status, { error: e.message });
+    if (e instanceof HttpError) return send(res, e.status, { error: e.message, code: e.code });
     console.error(e); send(res, 500, { error: 'Something went wrong on our side. Please try again.' });
   }
 });

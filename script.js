@@ -137,7 +137,7 @@ coverBox.addEventListener('click', (e) => {
         try { localStorage.setItem(USER_KEY, JSON.stringify(buildUser(el))); } catch (err) {}
         toast('Server not reachable. Continuing on this device only.');
       }
-      const dest = res.hasPlan ? 'profile.html#plan' : 'profile.html';
+      const dest = res.admin ? 'admin.html' : res.hasPlan ? 'profile.html#plan' : 'profile.html';
       setTimeout(() => { window.location.href = dest; }, res.offline ? 1200 : 400);
     });
     f.querySelectorAll('input').forEach(i => i.addEventListener('input', () => setErr(i, '')));
