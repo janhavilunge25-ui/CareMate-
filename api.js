@@ -41,7 +41,9 @@
 
   /* ---------- write-through ---------- */
   const timers = {};
+  const waiting = new Set();                                                 // keys changed but not yet sent (save timer still running)
   async function push(key) {
+    waiting.delete(key);
     if (!token() || !SYNC[key]) return;
     const [m, p, b] = SYNC[key]();
     const r = await request(m, p, b);
@@ -51,7 +53,7 @@
   }
   Storage.prototype.setItem = function (k, v) {
     nativeSet.call(this, k, v);
-    if (this === localStorage && SYNC[k] && token()) { clearTimeout(timers[k]); timers[k] = setTimeout(() => push(k), 500); }
+    if (this === localStorage && SYNC[k] && token()) { waiting.add(k); clearTimeout(timers[k]); timers[k] = setTimeout(() => push(k), 500); }
   };
   Storage.prototype.removeItem = function (k) {
     nativeDel.call(this, k);
@@ -78,7 +80,11 @@
   function clearLocal() { LOCAL_KEYS.forEach(del); del(DIRTY); }
   function endSession() {
     const t = token(); if (!t) return;
-    fetch(BASE + '/api/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + t }, keepalive: true }).catch(() => {});
+    /* Log out = remove this device's copy only. The data stays safe in the account and comes back at the next login.
+       Edits not yet saved to the server are sent first so nothing is lost. */
+    const bye = () => fetch(BASE + '/api/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + t }, keepalive: true }).catch(() => {});
+    const pending = [...new Set([...json(DIRTY, []), ...waiting])].map(k => { clearTimeout(timers[k]); return push(k); });                               // each push reads its data right now, before the clean-up below
+    pending.length ? Promise.allSettled(pending).then(bye) : bye();
     del(TOKEN); clearLocal();                                                // so the next person on this device starts clean
   }
   /* The server no longer knows this session (it restarted, or the session is very old). The person stays signed in on this

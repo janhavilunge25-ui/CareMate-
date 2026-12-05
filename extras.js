@@ -118,6 +118,7 @@
     '<button type="button" class="act" data-g="pw"><i class="fa-solid fa-key"></i> Change password</button>' +
     '<button type="button" class="act" data-g="wa"><i class="fa-brands fa-whatsapp"></i> Message the dietitian</button>' +
     '<button type="button" class="act" data-g="out"><i class="fa-solid fa-arrow-right-from-bracket"></i> Log out</button>' +
+    '<small class="st-note">Log out clears this device only. Your data stays safe and returns when you log in again. Delete all my data erases it permanently.</small>' +
     '<button type="button" class="danger" data-g="wipe">Delete all my data</button><button type="button" class="ghost" data-g="x">Close</button></div>';
   document.body.appendChild(sp);
   const on = k => k === 'quote' ? S.quote !== false : k === 'notify' ? S.notify !== false : !!S[k];
@@ -287,7 +288,7 @@
     ask('set1', 'Set a PIN', 'Choose 4 digits', m => CareMatePlan.say(m));
   });
   $('secWipe').addEventListener('click', async () => {
-    if (!confirm('Delete your profile, plan, progress, reminders and PIN? This also removes them from your account.')) return;
+    if (!confirm('Delete all my data PERMANENTLY?\n\nYour profile, plan, progress, reminders and PIN will be erased from this device and from your account. This cannot be undone and you will be signed out everywhere.\n\n(To just leave and come back later with everything saved, use Log out instead.)')) return;
     const btn = $('secWipe'); btn.disabled = true; const t0 = btn.textContent; btn.textContent = 'Deleting…';
     const ok = window.CareMateAPI ? await CareMateAPI.wipeRemote() : true;
     btn.disabled = false; btn.textContent = t0;

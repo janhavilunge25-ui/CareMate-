@@ -18,7 +18,7 @@ server.listen(0, async () => {
   try {
     assert.equal((await call('POST', '/api/register', { name: 'A', email: 'x', password: '1' })).status, 400);
     const reg = await call('POST', '/api/register', { name: 'Asha Patil', email: 'Asha@Example.com', password: 'secret1' });
-    assert.equal(reg.status, 201); const t = reg.body.token;
+    assert.equal(reg.status, 201); let t = reg.body.token;
     assert.equal((await call('POST', '/api/register', { name: 'Asha', email: 'asha@example.com', password: 'secret1' })).status, 409);
     assert.equal((await call('POST', '/api/login', { email: 'asha@example.com', password: 'wrong!!' })).status, 401);
     const login = await call('POST', '/api/login', { email: 'asha@example.com', password: 'secret1' });
@@ -94,6 +94,20 @@ server.listen(0, async () => {
     assert.equal((await call('GET', '/api/sync', null, t2)).status, 200);
     assert.equal((await call('POST', '/api/admin/users/' + uid + '/subscription', { days: 0 }, ownTok)).body.access.state, 'expired');   // owner can switch it off
     assert.equal((await call('POST', '/api/admin/users/' + uid + '/subscription', { days: 10 }, ownTok)).body.access.state, 'active');
+    // ---- logout keeps the data, delete-all removes it for good ----
+    const keep = await call('PUT', '/api/profile', { fullName: 'Asha', condition: 'diabetes', goals: ['diet'] }, t2);
+    assert.equal(keep.status, 200);
+    await call('POST', '/api/logout', null, t2);
+    assert.equal((await call('GET', '/api/me', null, t2)).status, 401);                                                              // logged out
+    const again = await call('POST', '/api/login', { email: 'asha@example.com', password: 'secret1' });
+    assert.equal(again.body.data.profile.condition, 'diabetes');                                                                     // same email + password: data is back
+    const phone = (await call('POST', '/api/login', { email: 'asha@example.com', password: 'secret1' })).body.token;                // a second device
+    assert.equal((await call('DELETE', '/api/data', null, again.body.token)).status, 200);
+    assert.equal((await call('GET', '/api/me', null, phone)).status, 401);                                                           // every device is signed out
+    const gone = await call('POST', '/api/login', { email: 'asha@example.com', password: 'secret1' });
+    assert.ok(!gone.body.data.profile);                                                                                              // permanently gone
+    const t2b = gone.body.token; t = t2b;
+
     // a user's own sync only ever holds their own data
     assert.equal((await call('GET', '/api/sync', null, own.body.token)).body.profile, null);
     // static files are compressed and cached
@@ -102,9 +116,8 @@ server.listen(0, async () => {
     assert.equal((await fetch(base + '/script.js', { headers: { 'If-None-Match': gz.headers.get('etag') } })).status, 304);
     assert.equal((await fetch(base + '/backend/db.js')).status, 404);
     await call('DELETE', '/api/data', null, t);
-    assert.equal((await call('GET', '/api/sync', null, t)).body.profile, null);
-    await call('POST', '/api/logout', null, t);
-    assert.equal((await call('GET', '/api/me', null, t)).status, 401);
+    assert.equal((await call('GET', '/api/sync', null, t)).status, 401);                                                              // delete-all also signs the user out
+    assert.equal((await call('POST', '/api/login', { email: 'asha@example.com', password: 'secret1' })).status, 200);                    // the account itself can still log in, with empty data
     console.log('All API checks passed');
   } catch (e) { console.error('FAILED:', e.message); process.exitCode = 1; }
   server.close(); fakeAI.close(); process.exit(process.exitCode || 0);

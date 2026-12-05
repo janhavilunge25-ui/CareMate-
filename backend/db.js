@@ -9,7 +9,7 @@ const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'data', 'caremate.db
 if (DB_PATH !== ':memory:') fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
 
 const db = new DatabaseSync(DB_PATH);
-db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;');   // secure_delete: deleted rows are overwritten, not just hidden
 db.exec(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
 
 /* Upgrade older databases in place (adds the block / trial / subscription columns, existing users get a fresh 3-day trial). */
@@ -108,6 +108,7 @@ module.exports = {
     if (!s || s.expires_at < Date.now()) return null;
     return q.userById.get(s.user_id) || null;
   },
+  endAllSessions: id => q.delUserSess.run(id),
   endSession: token => { if (token) q.delSession.run(sha(token)); },
   deleteUser: id => q.delUser.run(id),
   /* change / reset password: new scrypt hash, and other devices are signed out */

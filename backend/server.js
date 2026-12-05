@@ -16,7 +16,7 @@
  *   GET    /api/dashboard                                     -> today's goals + week/month report (server-side)
  *   GET    /api/reminders      PUT /api/reminders { reminders: [...] }
  *   PUT    /api/kv/:key        { value }
- *   DELETE /api/data                                          -> wipes profile, plan, log, reminders
+ *   DELETE /api/data                                          -> permanently wipes profile, plan, log, reminders and signs out every device
  *   DELETE /api/me                                            -> deletes the account
  *   POST   /api/chat          { messages: [{role,text}], context }   -> { reply, followUps, urgent }   (needs ANTHROPIC_API_KEY)
  *   GET    /api/health
@@ -410,7 +410,7 @@ async function api(req, res, url) {
   const kv = req.method === 'PUT' && url.pathname.match(/^\/api\/kv\/([A-Za-z0-9_-]{1,40})$/);
   if (kv) { const b = await readJson(req); store.setKv(uid, kv[1], String(b.value ?? '').slice(0, 2000)); return send(res, 200, { ok: true }); }
 
-  if (route === 'DELETE /api/data') { store.wipeData(uid); return send(res, 200, { ok: true }); }
+  if (route === 'DELETE /api/data') { store.wipeData(uid); store.endAllSessions(uid); return send(res, 200, { ok: true }); }   // permanent: data gone, every device signed out
   if (route === 'DELETE /api/me') { store.deleteUser(uid); return send(res, 200, { ok: true }); }
 
   bad('Not found.', 404);

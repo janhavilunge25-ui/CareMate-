@@ -49,3 +49,7 @@ All sessions of that account are signed out when the password changes.
 The admin page uses the same accounts as the website. The message means that email has no account on the server (very common on Render's free plan, whose disk is erased on every deploy) or the password is wrong.
 Fix: in Render > Environment set `ADMIN_EMAIL` (your email) and `ADMIN_RESET_PASSWORD` (a new password, 6+ characters), save, wait for the redeploy, then log in. The account is created (or its password reset) automatically.
 On the free plan keep `ADMIN_RESET_PASSWORD` set, otherwise the account disappears at the next redeploy. With a persistent disk you can delete it after the first login.
+
+## Log out vs Delete all my data
+- **Log out:** clears this device only (the temporary copy). Any edit not yet saved is sent to the server first. Log in again with the same email and password and everything comes back from the account.
+- **Delete all my data:** after a clear warning, the profile, plan, progress, reminders and PIN are erased from this device and permanently from the database (deleted rows are overwritten, `secure_delete`), and every device is signed out. The login itself still works but starts empty. If the server cannot be reached nothing is deleted and the user is told to try again.
