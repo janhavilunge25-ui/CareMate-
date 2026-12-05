@@ -38,9 +38,14 @@ Save (Render redeploys), log in with that email and the new password, then **del
 All sessions of that account are signed out when the password changes.
 
 ## Admin panel, blocking, free trial and subscriptions
-- **Admin:** log in on the normal website with the `ADMIN_EMAIL` account and you land on `/admin.html` (user count, status, profile details). Every other email sees the website normally.
+- **Admin:** log in on the normal website with the `ADMIN_EMAIL` account and use the app like any user. Only that account sees an extra **Admin** link (website menu and profile header) that opens `/admin.html` (user count, status, profile details). Every other email never sees it.
 - **Block / unblock:** open a user in the admin panel and press *Block user*. They are signed out on their next request and cannot log in until unblocked.
 - **Free trial:** every new account gets 3 days (`TRIAL_DAYS`). Existing accounts get a fresh 3 days when this version first starts. The owner is never limited.
 - **Subscription:** after the trial a payment screen appears. Prices and lengths are in `PLANS` in `server.js` (monthly 199, 3 months 499, yearly 1499 rupees: change as you like).
 - **Your scanner:** put your UPI QR image in the website folder as **`payment-qr.png`** (next to `index.html`). Until then the screen shows an empty "Payment scanner will appear here" box. Optional: set `UPI_ID` and `UPI_NAME` in Render to show your UPI ID under the scanner.
 - **Approving payments:** the user pays, types the UTR/reference and presses *I have paid*. It appears under *Payments* in the admin panel. Check it in your UPI app and press *Approve*. You can also give or remove days by hand on a user's page.
+
+## "Incorrect email or password" on the admin page
+The admin page uses the same accounts as the website. The message means that email has no account on the server (very common on Render's free plan, whose disk is erased on every deploy) or the password is wrong.
+Fix: in Render > Environment set `ADMIN_EMAIL` (your email) and `ADMIN_RESET_PASSWORD` (a new password, 6+ characters), save, wait for the redeploy, then log in. The account is created (or its password reset) automatically.
+On the free plan keep `ADMIN_RESET_PASSWORD` set, otherwise the account disappears at the next redeploy. With a persistent disk you can delete it after the first login.
