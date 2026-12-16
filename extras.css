@@ -460,3 +460,58 @@ html[data-theme=dark] .pw-card{background:#10282a;color:#e6f2f2}html[data-theme=
 .st-card button.st-sw,.sec-card button.st-sw{width:48px!important;min-width:48px!important;height:28px!important;min-height:0!important;border-radius:999px!important;flex:none;display:inline-block!important;position:relative}
 .st-card .st-sw::after{top:3px!important;left:3px!important;width:22px!important;height:22px!important;transition:left .18s}
 .st-card .st-sw[aria-pressed=true]::after{left:23px!important}
+
+/* ===== 1) Message bar (toast): always fully visible, wraps long text, sits under the header ===== */
+body .cm-toast{position:fixed;left:50%;right:auto;bottom:auto;top:calc(84px + env(safe-area-inset-top,0px));transform:translate(-50%,-16px);width:max-content;max-width:min(calc(100vw - 28px),440px);
+  z-index:4000;display:flex;align-items:flex-start;gap:10px;box-sizing:border-box;padding:13px 18px 13px 14px;border-radius:16px;background:#fff;color:#031716;border:1px solid #cfe3e4;border-left:6px solid #0a7075;
+  font:600 14.5px/1.4 Poppins,system-ui,sans-serif;text-align:left;white-space:normal;overflow-wrap:anywhere;box-shadow:0 14px 38px rgba(3,23,22,.28);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s}
+body .cm-toast::before{content:"\f05a";font-family:"Font Awesome 6 Free";font-weight:900;flex:none;color:#0a7075;font-size:1.15em;line-height:1.25}
+body .cm-toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* ===== 3) Reminders: timeline by part of the day (alarm settings and logic are unchanged) ===== */
+.cm-rnext{display:flex;align-items:center;gap:14px;margin:0 0 16px;padding:14px 16px;border-radius:18px;color:#fff;background:linear-gradient(135deg,#031716,#0a7075)}
+.cm-rnext>i{flex:none;display:grid;place-items:center;width:42px;height:42px;border-radius:14px;background:rgba(255,255,255,.16);font-size:1.1em}
+.cm-rnext small{display:block;opacity:.8;font-size:.74em;letter-spacing:.06em;text-transform:uppercase}
+.cm-rnext b{font-size:1.02em;font-weight:600}.cm-rnext b span{display:inline-block;margin-left:4px;padding:2px 9px;border-radius:99px;background:rgba(255,255,255,.18);font-size:.78em;font-weight:500}
+.cm-rline{position:relative;padding-left:6px}
+.cm-rline::before{content:"";position:absolute;left:25px;top:8px;bottom:8px;width:2px;background:repeating-linear-gradient(#b9d7d9 0 5px,transparent 5px 10px)}
+.cm-rpart{position:relative;display:inline-flex;align-items:center;gap:7px;margin:10px 0 8px 0;padding:4px 12px;border-radius:99px;font-size:.72em;font-weight:700;letter-spacing:.07em;text-transform:uppercase;background:#e8f4f4;color:#0a7075;z-index:1}
+.cm-rpart.pm{background:#fff3d6;color:#8a5a00}.cm-rpart.ev{background:#e9e8fb;color:#3f3d9a}
+.cm-card .cm-rline .cm-rrow{position:relative;display:flex;align-items:flex-start;gap:12px;margin:0 0 10px;padding:0;background:none;border:0;border-radius:0}
+.cm-rdot{position:relative;z-index:1;flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:#fff;border:2px solid #0a7075;color:#0a7075;font-size:.95em;box-shadow:0 0 0 4px var(--cm-card,#f5fafb)}
+.cm-rrow.pm .cm-rdot{border-color:#d98a00;color:#b87500}.cm-rrow.ev .cm-rdot{border-color:#5a57d6;color:#4743b8}
+.cm-rbody{flex:1;min-width:0;padding:10px 12px;background:#fff;border:1px solid var(--cm-line,#cfe3e4);border-radius:16px;box-shadow:0 3px 10px rgba(3,23,22,.05)}
+.cm-rbody input[type=text]{width:100%;box-sizing:border-box;font:600 .98em Poppins,system-ui,sans-serif;color:var(--cm-ink,#031716);background:transparent;border:1px solid transparent;border-radius:10px;padding:5px 8px;margin:0 0 6px -8px;outline:none}
+.cm-rbody input[type=text]:hover,.cm-rbody input[type=text]:focus{border-color:var(--cm-line,#cfe3e4);background:#fff}
+.cm-rctl{display:flex;align-items:center;gap:8px}
+.cm-rctl input[type=time]{flex:1 1 auto;min-width:0;width:100%;box-sizing:border-box;font:600 .88em Poppins,system-ui,sans-serif;color:#0a7075;background:#e8f4f4;border:0;border-radius:12px;padding:8px 4px 8px 8px}
+.cm-rctl .cm-switch,.cm-rctl .cm-del{flex:none}
+.cm-card .cm-rline .cm-rrow.off .cm-rdot{border-color:#b9c4c6;color:#9aa8aa}
+.cm-card .cm-rline .cm-rrow.off .cm-rbody{background:#f1f5f6}
+.cm-card .cm-rline .cm-rrow.off input[type=text],.cm-card .cm-rline .cm-rrow.off input[type=time]{opacity:.55}
+.cm-empty-r{display:flex;align-items:center;gap:8px;justify-content:center;padding:22px 12px;border:2px dashed #cfe3e4;border-radius:16px}
+
+/* ===== 4) Condition Info: same facts, shown as colour-coded cards ===== */
+.cm-info{display:grid;gap:10px}
+.cm-ic{--k:#0a7075;--kb:#e8f4f4;border:1px solid var(--cm-line,#cfe3e4);border-left:5px solid var(--k);border-radius:16px;background:#fff;overflow:hidden}
+.cm-ic.k1{--k:#0a7075;--kb:#e0f3f3}.cm-ic.k2{--k:#2f6fb2;--kb:#e5eefa}.cm-ic.k3{--k:#c2410c;--kb:#fdeee4}.cm-ic.k4{--k:#1f8a4c;--kb:#e2f4ea}.cm-ic.k5{--k:#b3261e;--kb:#fdecea}.cm-ic.k6{--k:#7b3fb0;--kb:#f1e8fa}.cm-ic.k7{--k:#5d6b6c;--kb:#eef2f2}
+.cm-ic summary{display:flex;align-items:center;gap:12px;padding:12px 14px;cursor:pointer;list-style:none;min-height:44px}
+.cm-ic summary::-webkit-details-marker{display:none}
+.cm-ic-ico{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:12px;background:var(--kb);color:var(--k)}
+.cm-ic-t{flex:1;font-size:.78em;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--k)}
+.cm-ic-ch{color:var(--k);font-size:.8em;transition:transform .2s}
+.cm-ic[open] .cm-ic-ch{transform:rotate(180deg)}
+.cm-ic-b{padding:0 16px 14px 62px;font-size:.93em;line-height:1.6;color:var(--cm-ink,#031716)}
+.cm-ic-b a{color:var(--k);font-weight:600;text-decoration:underline;word-break:break-word}
+.cm-ic:first-child{background:linear-gradient(135deg,var(--kb),#fff 70%)}
+@media(max-width:600px){.cm-ic-b{padding:0 14px 14px 14px}}
+@media print{.cm-ic:not([open]) .cm-ic-b{display:block}.cm-ic-ch{display:none}}
+
+/* ===== 5) Free-trial nudge: asks the user to pick a subscription plan before the 3 days end ===== */
+.sub-nudge{position:fixed;left:12px;right:12px;bottom:calc(74px + env(safe-area-inset-bottom,0px));z-index:3200;max-width:460px;margin:0 auto;display:flex;gap:12px;align-items:flex-start;padding:14px 14px 14px 16px;border-radius:18px;background:#031716;color:#fff;box-shadow:0 18px 44px rgba(3,23,22,.4);font-family:Poppins,system-ui,sans-serif}
+.sub-nudge.warn{background:#6e4700}
+.sub-nudge i.fa-crown{flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:rgba(255,255,255,.16)}
+.sub-nudge b{display:block;font-size:.95em}.sub-nudge span{display:block;margin-top:2px;font-size:.82em;line-height:1.45;opacity:.9}
+.sub-nudge .sub-nb{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.sub-nudge button{min-height:38px;padding:0 16px;border-radius:99px;border:1.5px solid rgba(255,255,255,.5);background:transparent;color:#fff;font:600 13px Poppins,sans-serif;cursor:pointer}
+.sub-nudge button.go{background:#fff;color:#031716;border-color:#fff}

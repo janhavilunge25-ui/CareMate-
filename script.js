@@ -75,7 +75,7 @@ coverBox.addEventListener('click', (e) => {
     let t = document.getElementById('cmToast');
     if (!t) { t = document.createElement('div'); t.id = 'cmToast'; t.className = 'cm-toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
     t.textContent = msg; t.classList.add('show');
-    clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2800);
+    clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 4500);
   }
 
   /* shows / clears the red message under a field */
@@ -1627,14 +1627,22 @@ const CareMatePlan = (function () {
     },
 
     info(p) {
+      /* icon + colour for each row title (display only) */
+      const infoIcon = t => /type/i.test(t) ? ['fa-id-card-clip', 'k1'] : /what it is|about/i.test(t) ? ['fa-circle-info', 'k2'] : /sign|symptom/i.test(t) ? ['fa-heart-pulse', 'k3']
+        : /help|manage|tip/i.test(t) ? ['fa-hand-holding-heart', 'k4'] : /easy|avoid|limit/i.test(t) ? ['fa-ban', 'k5'] : /doctor|urgent|seek|warning/i.test(t) ? ['fa-user-doctor', 'k6']
+        : /source|verified|guideline|latest|research|study/i.test(t) ? ['fa-book-medical', 'k7'] : ['fa-notes-medical', 'k2'];
       const ct = condTypeOf(p);
       const rows = (ct ? [['Your type', ct.label + '. ' + ct.what]] : []).concat(COND_INFO[p.condition] || COND_INFO.general, latestRows(p.condition), verifiedRows(p.condition));
       return {
         desc: `About ${CONDITION[p.condition] || 'general wellness'}`,
         html: `
-          <table class="cm-table cm-kv">
-            ${rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}
-          </table>
+          <div class="cm-info">
+            ${rows.map((r, i) => { const ic = infoIcon(r[0]); return `
+            <details class="cm-ic ${ic[1]}"${i < 4 ? ' open' : ''}>
+              <summary><span class="cm-ic-ico"><i class="fa-solid ${ic[0]}"></i></span><span class="cm-ic-t">${r[0]}</span><i class="fa-solid fa-chevron-down cm-ic-ch" aria-hidden="true"></i></summary>
+              <div class="cm-ic-b">${r[1]}</div>
+            </details>`; }).join('')}
+          </div>
           ${overcomeHTML(p.condition)}
           <p class="cm-note cm-disc">This is general education only and cannot diagnose anything. Please check with your doctor.</p>`
       };
@@ -1644,7 +1652,7 @@ const CareMatePlan = (function () {
   /* ---------- toast ---------- */
   function say(msg) {
     const t = $('cmToast'); t.textContent = msg; t.classList.add('show');
-    setTimeout(() => t.classList.remove('show'), 2200);
+    clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 4200);
   }
 
   /* ---------- tracking checklist (saved per day) ---------- */
@@ -1688,16 +1696,38 @@ const CareMatePlan = (function () {
     const b = $('cmRemNotify'); if (b) b.classList.toggle('on', !!on);
   }
 
+  /* look of a reminder (display only): icon by name, and which part of the day it falls in */
+  const remIcon = l => /yoga|stretch|asana/i.test(l) ? 'fa-spa' : /water|drink|hydrat/i.test(l) ? 'fa-droplet' : /breakfast|lunch|dinner|meal|snack|eat/i.test(l) ? 'fa-utensils'
+    : /medit|breath|relax|calm/i.test(l) ? 'fa-leaf' : /walk|exercise|run|workout/i.test(l) ? 'fa-person-walking' : /medic|pill|tablet|dose/i.test(l) ? 'fa-pills' : /sleep|bed/i.test(l) ? 'fa-moon' : 'fa-bell';
+  const remPart = t => { const h = parseInt(t, 10); return h < 12 ? ['Morning', 'fa-sun', 'am'] : h < 17 ? ['Afternoon', 'fa-cloud-sun', 'pm'] : ['Evening', 'fa-moon', 'ev']; };
+  const remNext = () => {                              // "Next up" line (display only)
+    const now = new Date(), nowMin = now.getHours() * 60 + now.getMinutes(); let best = null;
+    reminders.forEach(r => { if (!r.on || !/^\d{1,2}:\d{2}$/.test(r.time)) return; const [h, m] = r.time.split(':').map(Number); let d = h * 60 + m - nowMin; if (d < 0) d += 1440; if (!best || d < best.d) best = { d, r }; });
+    if (!best) return '<i class="fa-solid fa-bell-slash"></i><div><small>No active reminders</small><b>Switch one on below</b></div>';
+    const hh = Math.floor(best.d / 60), mm = best.d % 60, when = best.d === 0 ? 'right now' : 'in ' + (hh ? hh + ' h ' : '') + (mm ? mm + ' min' : '').trim();
+    return '<i class="fa-solid ' + remIcon(best.r.label) + '"></i><div><small>Next up · ' + esc(best.r.time) + '</small><b>' + esc(best.r.label) + ' <span>' + when + '</span></b></div>';
+  };
+  const paintRemNext = () => { const n = $('cmRemNext'); if (n) n.innerHTML = remNext(); };
+  setInterval(paintRemNext, 30000);
+
   function drawReminders() {
     const box = $('cmRemList'); if (!box) return;
     reminders.sort((a, b) => a.time.localeCompare(b.time));
-    box.innerHTML = reminders.length ? reminders.map((r, i) => `
-      <div class="cm-rrow ${r.on ? '' : 'off'}">
-        <input type="time" value="${esc(r.time)}" data-i="${i}" data-f="time" aria-label="Time for ${esc(r.label)}">
-        <input type="text" value="${esc(r.label)}" data-i="${i}" data-f="label" maxlength="40" aria-label="Reminder name">
-        <label class="cm-switch"><input type="checkbox" ${r.on ? 'checked' : ''} data-i="${i}" data-f="on" aria-label="Turn ${esc(r.label)} on or off"><span></span></label>
-        <button type="button" class="cm-del" data-i="${i}" aria-label="Delete ${esc(r.label)}"><i class="fa-solid fa-trash"></i></button>
-      </div>`).join('') : '<div class="cm-empty-r">No reminders yet. Add one below.</div>';
+    let part = '';
+    box.innerHTML = reminders.length ? '<div class="cm-rnext" id="cmRemNext">' + remNext() + '</div><div class="cm-rline">' + reminders.map((r, i) => {
+      const pt = remPart(r.time), head = pt[0] !== part ? '<div class="cm-rpart ' + pt[2] + '"><i class="fa-solid ' + pt[1] + '"></i> ' + pt[0] + '</div>' : ''; part = pt[0];
+      return head + `
+      <div class="cm-rrow ${r.on ? '' : 'off'} ${pt[2]}">
+        <span class="cm-rdot"><i class="fa-solid ${remIcon(r.label)}"></i></span>
+        <div class="cm-rbody">
+          <input type="text" value="${esc(r.label)}" data-i="${i}" data-f="label" maxlength="40" aria-label="Reminder name">
+          <div class="cm-rctl">
+            <input type="time" value="${esc(r.time)}" data-i="${i}" data-f="time" aria-label="Time for ${esc(r.label)}">
+            <label class="cm-switch"><input type="checkbox" ${r.on ? 'checked' : ''} data-i="${i}" data-f="on" aria-label="Turn ${esc(r.label)} on or off"><span></span></label>
+            <button type="button" class="cm-del" data-i="${i}" aria-label="Delete ${esc(r.label)}"><i class="fa-solid fa-trash"></i></button>
+          </div>
+        </div>
+      </div>`; }).join('') + '</div>' : '<div class="cm-empty-r"><i class="fa-regular fa-bell"></i> No reminders yet. Add one below.</div>';
 
     box.querySelectorAll('[data-f]').forEach(inp => inp.addEventListener('change', () => {
       const r = reminders[inp.dataset.i], f = inp.dataset.f;
@@ -1785,7 +1815,12 @@ const CareMatePlan = (function () {
       catch (e) { return MEAL_NAMES.map(() => false); }
     };
 
-    let sel = Math.min(doneCount() + 1, 7);      // open on the day the user is up to
+    /* ONE DAY PER DAY: finishing Day N unlocks Day N+1 only from the next calendar day (never the same day) */
+    const todayStr = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+    const onKey = () => 'careMateDoneOn_w' + week;
+    const waiting = () => { const n = doneCount(); return n > 0 && n < 7 && ls.get(onKey()) === todayStr(); };   // true = today's menu is done, the next one opens tomorrow
+    let wasWaiting = waiting();
+    let sel = waiting() ? doneCount() : Math.min(doneCount() + 1, 7);      // open on the day the user is up to
     let justUnlocked = false;                    // true right after a day is completed (shows the celebration)
 
     const days = $('cmDays');
@@ -1794,39 +1829,48 @@ const CareMatePlan = (function () {
       const n = doneCount();
       $('cmRing').style.setProperty('--p', Math.round(n / 7 * 100));
       $('cmRingTxt').textContent = n + '/7';
-      $('cmJTitle').textContent = n === 7 ? 'Week complete!' : 'Day ' + (n + 1) + ' is open';
+      const wt = waiting();
+      $('cmJTitle').textContent = n === 7 ? 'Week complete!' : wt ? 'Day ' + n + ' done for today' : 'Day ' + (n + 1) + ' is open';
       $('cmJSub').textContent = n === 7
         ? 'You finished all 7 menus. Great consistency!'
-        : n + ' of 7 days complete · finish all 5 meals to unlock ' + (n === 6 ? 'your finish line' : 'Day ' + (n + 2));
+        : wt ? n + ' of 7 days complete · Day ' + (n + 1) + ' opens tomorrow. One new day each day.'
+        : n + ' of 7 days complete · finish all 5 meals to unlock ' + (n === 6 ? 'your finish line' : 'Day ' + (n + 2) + ' tomorrow');
       days.innerHTML = menu.map((_, i) => {
-        const d = i + 1, state = d <= n ? 'done' : d === n + 1 ? 'current' : 'locked';
+        const d = i + 1, state = d <= n ? 'done' : d === n + 1 ? (wt ? 'locked' : 'current') : 'locked';
         const mark = state === 'done' ? '<i class="fa-solid fa-check"></i>' : state === 'locked' ? '<i class="fa-solid fa-lock"></i>' : 'Now';
         return `<button type="button" class="cm-day ${state}${d === sel ? ' on' : ''}" role="tab" data-d="${d}" aria-selected="${d === sel}"
-          aria-label="Day ${d}, ${state === 'done' ? 'completed' : state === 'current' ? 'open' : 'locked'}"><small>Day</small><b>${d}</b><em>${mark}</em></button>`;
+          aria-label="Day ${d}, ${state === 'done' ? 'completed' : state === 'current' ? 'open' : (wt && d === n + 1 ? 'opens tomorrow' : 'locked')}"><small>Day</small><b>${d}</b><em>${mark}</em></button>`;
       }).join('');
     }
 
     function drawPanel() {
       const n = doneCount(), th = themes[sel - 1];
-      const state = sel <= n ? 'done' : sel === n + 1 ? 'current' : 'locked';
-      const label = { done: ['fa-circle-check', 'Completed'], current: ['fa-utensils', 'In progress'], locked: ['fa-lock', 'Locked'] }[state];
-      const sub = { done: 'You completed this day. Nice work!', current: 'Tick each meal as you eat it.', locked: 'Complete Day ' + (n + 1) + ' to unlock this menu.' }[state];
+      const wt = waiting();
+      const state = sel <= n ? 'done' : sel === n + 1 ? (wt ? 'wait' : 'current') : 'locked';
+      const label = { done: ['fa-circle-check', 'Completed'], current: ['fa-utensils', 'In progress'], wait: ['fa-moon', 'Opens tomorrow'], locked: ['fa-lock', 'Locked'] }[state];
+      const sub = { done: 'You completed this day. Nice work!', current: 'Tick each meal as you eat it.',
+        wait: 'Day ' + n + ' is done for today. This menu opens tomorrow.',
+        locked: wt ? 'Days open one at a time, one new day each day.' : 'Complete Day ' + (n + 1) + ' to unlock this menu.' }[state];
 
       $('cmDayHead').innerHTML = `<div><h3>Day ${sel} · ${th.theme}</h3><p>Week ${week} · ${sub}</p></div>
-        <span class="cm-status s-${state}"><i class="fa-solid ${label[0]}"></i> ${label[1]}</span>`;
+        <span class="cm-status s-${state === 'wait' ? 'locked' : state}"><i class="fa-solid ${label[0]}"></i> ${label[1]}</span>`;
 
-      const showMeter = state !== 'locked';
+      const showMeter = state === 'done' || state === 'current';
       $('cmMealMeter').style.display = showMeter ? '' : 'none';
       $('cmMealLabel').style.display = showMeter ? '' : 'none';
       $('cmDayTip').style.display    = showMeter ? '' : 'none';
 
-      if (state === 'locked') {                 // locked: show only the theme and blurred placeholders
+      if (state === 'locked' || state === 'wait') {                 // locked: show only the theme and blurred placeholders
+        const lockTxt = state === 'wait'
+          ? `You finished Day ${n} today. CareMate opens one day’s menu per day, so “${th.theme}” will be ready for you tomorrow.`
+          : wt ? `Menus open one at a time, one new day each day. Day ${n + 1} opens tomorrow, then Day ${n + 2} the day after.`
+          : `Finish all 5 meals of Day ${n + 1} to unlock “${th.theme}”. Good things take one day at a time.`;
         $('cmMeals').innerHTML = `
           <div class="cm-locked">
-            <div class="cm-lock-ico"><i class="fa-solid fa-lock"></i></div>
-            <h4>Day ${sel} is locked</h4>
-            <p>Finish all 5 meals of Day ${n + 1} to unlock “${th.theme}”. Good things take one day at a time.</p>
-            <button type="button" class="cm-btn small" id="cmGoCurrent">Go to Day ${n + 1}</button>
+            <div class="cm-lock-ico"><i class="fa-solid ${state === 'wait' ? 'fa-moon' : 'fa-lock'}"></i></div>
+            <h4>${state === 'wait' ? 'Day ' + sel + ' opens tomorrow' : 'Day ' + sel + ' is locked'}</h4>
+            <p>${lockTxt}</p>
+            <button type="button" class="cm-btn small" id="cmGoCurrent">${wt ? 'Back to Day ' + n : 'Go to Day ' + (n + 1)}</button>
           </div>` + MEAL_NAMES.map(name => `
           <div class="cm-meal ghost"><span class="cm-mico"><i class="fa-solid ${MEAL_ICON[name]}"></i></span>
             <span class="cm-mtext"><small>${name} · ${MEAL_TIME[name]}</small><b class="cm-blur">Menu unlocks soon</b></span>
@@ -1870,19 +1914,24 @@ const CareMatePlan = (function () {
           <button type="button" class="cm-tm-btn" id="cmNextWeek">Start week ${week + 1}</button>`;
         return;
       }
-      if (justUnlocked && state === 'done') {     // just finished a day: celebrate and offer the new day
+      if (justUnlocked && state === 'done') {     // just finished a day: celebrate, the next day opens tomorrow
         box.classList.add('win');
         box.innerHTML = `<i class="cm-spark"></i>`.repeat(10) + `
           <span class="cm-nx-ico"><i class="fa-solid fa-trophy"></i></span>
-          <div><small>Day ${n} complete</small><b>Day ${n + 1} unlocked · ${themes[n].theme}</b><span>Well done! Small steps every day lead to big changes.</span></div>
-          <button type="button" class="cm-tm-btn" id="cmOpenNext">Open Day ${n + 1}</button>`;
+          <div><small>Day ${n} complete</small><b>Day ${n + 1} opens tomorrow · ${themes[n].theme}</b><span>Well done! Rest today and come back tomorrow for your next menu.</span></div>`;
+        return;
+      }
+      if (waiting() && (state === 'done' || state === 'wait')) {   // today is finished: the next menu opens tomorrow
+        box.innerHTML = `
+          <span class="cm-nx-ico"><i class="fa-solid fa-moon"></i></span>
+          <div><small>Come back tomorrow</small><b>Day ${n + 1} · ${themes[n].theme}</b><span>One new day opens each day, so your next menu unlocks tomorrow.</span></div>`;
         return;
       }
       if (state === 'current') {                  // teaser for the day that is still locked
         box.innerHTML = `
           <span class="cm-nx-ico"><i class="fa-solid fa-lock"></i></span>
           <div><small>Up next · Day ${n + 2}</small><b>${n === 6 ? 'Finish the week' : themes[n + 1].theme}</b>
-            <span>${n === 6 ? 'Complete today’s meals to finish your 7-day journey.' : 'Complete all 5 meals today to unlock it.'}</span></div>`;
+            <span>${n === 6 ? 'Complete today’s meals to finish your 7-day journey.' : 'Complete all 5 meals today and it unlocks tomorrow.'}</span></div>`;
         return;
       }
       if (state === 'done' && n < 7) {            // looking back at an older day
@@ -1904,7 +1953,7 @@ const CareMatePlan = (function () {
         progress();
         if (arr.every(Boolean) && sel === doneCount() + 1) completeDay();
       }));
-      const go = $('cmGoCurrent'); if (go) go.addEventListener('click', () => { sel = doneCount() + 1; justUnlocked = false; drawAll(); });
+      const go = $('cmGoCurrent'); if (go) go.addEventListener('click', () => { sel = waiting() ? doneCount() : doneCount() + 1; justUnlocked = false; drawAll(); });
       const open = $('cmOpenNext'); if (open) open.addEventListener('click', () => { sel = Math.min(doneCount() + 1, 7); justUnlocked = false; drawAll(); });
       const nw = $('cmNextWeek'); if (nw) nw.addEventListener('click', () => { week += 1; ls.set('careMateWeek', week); loadWeek(); refreshYoga(p); sel = 1; justUnlocked = false; drawAll(); say('Week ' + week + ' started'); });
     }
@@ -1912,9 +1961,11 @@ const CareMatePlan = (function () {
     function completeDay() {
       const n = doneCount() + 1;
       ls.set(doneKey(), n);
+      ls.set(onKey(), todayStr());                // the next day cannot be opened until tomorrow
+      wasWaiting = waiting();
       justUnlocked = true;
       drawAll();
-      say(n === 7 ? 'Week complete! Amazing work.' : 'Day ' + n + ' complete! Day ' + (n + 1) + ' unlocked.');
+      say(n === 7 ? 'Week complete! Amazing work.' : 'Day ' + n + ' complete! Day ' + (n + 1) + ' opens tomorrow.');
     }
 
     /* swap options on each meal */
@@ -1934,14 +1985,26 @@ const CareMatePlan = (function () {
       if (d !== sel) justUnlocked = false;
       sel = d;
       drawAll();
-      if (d > doneCount() + 1) say('Complete Day ' + (doneCount() + 1) + ' to unlock Day ' + d);
+      if (d > doneCount() + 1 || (d === doneCount() + 1 && waiting()))
+        say(waiting() ? 'Day ' + (doneCount() + 1) + ' opens tomorrow. One new day each day.' : 'Complete Day ' + (doneCount() + 1) + ' to unlock Day ' + d);
     });
 
     $('cmRestart').addEventListener('click', () => {
       if (!confirm('Restart this week from Day 1?')) return;
-      ls.set(doneKey(), 0); for (let d = 1; d <= 7; d++) ls.set(tickKey(d), '[]');
-      sel = 1; justUnlocked = false; drawAll(); say('Week ' + week + ' restarted from Day 1');
+      ls.set(doneKey(), 0); ls.set(onKey(), ''); for (let d = 1; d <= 7; d++) ls.set(tickKey(d), '[]');
+      wasWaiting = false; sel = 1; justUnlocked = false; drawAll(); say('Week ' + week + ' restarted from Day 1');
     });
+
+    /* a new calendar day started while the page was open: open the next day's menu */
+    const dayRollover = () => {
+      const w = waiting();
+      if (w === wasWaiting) return;
+      wasWaiting = w;
+      if (!w) { sel = Math.min(doneCount() + 1, 7); justUnlocked = false; drawAll(); say('A new day! Day ' + sel + ' is open now.'); }
+    };
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) dayRollover(); });
+    window.addEventListener('focus', dayRollover);
+    setInterval(dayRollover, 60000);
 
     drawAll();
   }

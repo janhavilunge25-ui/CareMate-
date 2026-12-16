@@ -106,7 +106,7 @@ button, [role="button"], a { touch-action: manipulation; }
   .cm-pager { gap: 8px; }
   .cm-pg { flex: 1; justify-content: center; }
   .cm-med, .cm-meal { max-width: 100%; }
-  .cm-toast { left: 12px; right: 12px; bottom: calc(86px + env(safe-area-inset-bottom, 0px)); transform: none; max-width: none; }
+  /* message bar: see extras.css (top of the screen, fully readable) */
 
   /* bottom navigation bar: thumb-friendly and clear of the home bar */
   .cm-bn-text, .bn, .bn-bar, nav.bn { padding-bottom: env(safe-area-inset-bottom, 0px); }

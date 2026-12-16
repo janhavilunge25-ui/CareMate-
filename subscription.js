@@ -30,6 +30,31 @@
     document.body.appendChild(p);
   }
 
+  /* during the 3-day trial: ask the user (once a day) to take a subscription plan before the trial ends */
+  function nudge(st) {
+    if (!st || st.state !== 'trial' || $('subNudge')) return;
+    var today = new Date().toDateString(), seen = null;
+    try { seen = localStorage.getItem('careMateSubNudge'); } catch (e) {}
+    if (seen === today) return;
+    setTimeout(async function () {
+      if ($('subNudge') || (ov && !ov.hidden)) return;
+      if (!info) await load();
+      var from = '';
+      if (info && info.plans) { var pr = Object.keys(info.plans).map(function (k) { return info.plans[k].price; }); if (pr.length) from = ' Plans start at ₹' + Math.min.apply(null, pr) + '.'; }
+      var d = st.daysLeft, last = d <= 1;
+      var head = last ? 'Last day of your free trial' : d >= 3 ? 'Your 3-day free trial has started' : d + ' days of free trial left';
+      var body = last ? 'Take a subscription plan today so your diet plan, yoga and reminders keep working without a break.'
+        : 'Enjoy full access. Please take a subscription plan before the trial ends so nothing stops.';
+      var n = el('div', 'sub-nudge' + (last ? ' warn' : ''), '<i class="fa-solid fa-crown"></i><div><b></b><span></span><div class="sub-nb"><button type="button" class="go">View plans</button><button type="button" class="later">Later</button></div></div>');
+      n.id = 'subNudge'; n.setAttribute('role', 'status');
+      n.querySelector('b').textContent = head; n.querySelector('span').textContent = body + from;
+      var close = function () { n.remove(); try { localStorage.setItem('careMateSubNudge', today); } catch (e) {} };
+      n.querySelector('.go').onclick = function () { close(); open(false); };
+      n.querySelector('.later').onclick = close;
+      document.body.appendChild(n);
+    }, 2500);
+  }
+
   function build() {
     if (ov) return;
     ov = el('div', 'sub-ov'); ov.hidden = true; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Subscription');
@@ -43,7 +68,7 @@
     var chosen = 'quarterly', keys = Object.keys(plans);
     var head = st.state === 'expired' ? 'Your free ' + info.trialDays + '-day trial has ended' : st.state === 'trial' ? 'Free trial: ' + st.daysLeft + ' day' + (st.daysLeft === 1 ? '' : 's') + ' left' : 'Your Premium plan';
     var lead = st.state === 'expired' ? 'Subscribe to keep your diet plan, yoga, reminders and progress. Everything you saved is safe and comes back as soon as you subscribe.'
-      : st.state === 'trial' ? 'Enjoy full access. Subscribe any time, the days you buy are added after your trial.' : 'Active for ' + st.daysLeft + ' more day' + (st.daysLeft === 1 ? '' : 's') + '. You can extend it below.';
+      : st.state === 'trial' ? 'Enjoy full access. Please take a plan before your free trial ends. The days you buy are added after your trial, so you lose nothing.' : 'Active for ' + st.daysLeft + ' more day' + (st.daysLeft === 1 ? '' : 's') + '. You can extend it below.';
     ov.innerHTML = '';
     var c = el('div', 'sub-card'); ov.appendChild(c);
     if (!locked) { var x = el('button', 'sub-x', '&times;'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.onclick = function () { ov.hidden = true; }; c.appendChild(x); }
@@ -99,7 +124,7 @@
   function apply(st) {
     adminLink();
     if (!st) return;
-    if (st.state === 'expired') open(true); else { if (ov && locked) ov.hidden = true; pill(st); }
+    if (st.state === 'expired') open(true); else { if (ov && locked) ov.hidden = true; pill(st); nudge(st); }
   }
   document.addEventListener('caremate-status', function (e) { apply(e.detail); });
   document.addEventListener('caremate-paywall', function () { open(true); });
