@@ -1078,9 +1078,14 @@ const CareMatePlan = (function () {
      add a line here, e.g.  bhuj: 'yoga-bhujangasana.gif'  */
   const POSE_GIF = { vriksha: 'yoga-vrikshasana.webp', tadasana: 'yoga-tadasana.webp', trikona: 'yoga-trikonasana.webp' };
 
+  /* 3D animated clips (folder /videos: .mp4 + .jpg poster). To add one: put the files there and add a line, e.g.  marj: 'yoga-cat-cow' */
+  const POSE_VID = { vriksha: 'yoga-tree', bhuj: 'yoga-cobra', bala: 'yoga-childs-pose', pawan: 'yoga-knees-chest', shava: 'yoga-relax', viparita: 'yoga-legs-up' };
+  const vidTag = (v, label, cls) => `<video class="${cls}" muted loop playsinline preload="none" poster="videos/${v}.jpg" data-src="videos/${v}.mp4" aria-label="${esc(label)}"></video>`;
+
   const poseCell = name => {
-    const k = poseKey(name), g = POSE_GIF[k];
-    const pic = g ? `<span class="cm-pfig gif" role="img" aria-label="Animation of ${esc(name)}"><img src="${g}" alt="${esc(name)}" loading="lazy"></span>`
+    const k = poseKey(name), g = POSE_GIF[k], v = POSE_VID[k];
+    const pic = v ? `<span class="cm-pfig gif vid" role="button" tabindex="0" aria-label="Play animation of ${esc(name)}">${vidTag(v, '3D animation of ' + name, 'cm-pv')}<i class="cm-pplay fa-solid fa-expand" aria-hidden="true"></i></span>`
+      : g ? `<span class="cm-pfig gif" role="img" aria-label="Animation of ${esc(name)}"><img src="${g}" alt="${esc(name)}" loading="lazy"></span>`
                   : `<span class="cm-pfig" role="img" aria-label="Drawing of ${esc(name)}">${POSE_FIG[k]}</span>`;
     return `<div class="cm-pose">${pic}
       <div class="cm-pname"><b>${esc(name)}</b>
@@ -1544,8 +1549,12 @@ const CareMatePlan = (function () {
             ['fa-list-ol', String(rows.length), 'Poses in your routine'],
             ['fa-sun', 'Empty stomach', 'Or 3 hours after a meal']
           ])}
-          <div class="yg-hero"><img src="yoga-vrikshasana.webp" alt="Animation of a woman doing Tree pose on a yoga mat by a lake" loading="lazy">
-            <div><small>Pose of the day</small><b>Vrikshasana · Tree pose</b><p>Stand tall, rest one foot on your inner calf or thigh, and bring your hands overhead. It builds balance, focus and calm. Use a wall if you wobble.</p></div></div>
+          ${(() => {                                  // Pose of the day: rotates through the poses in the user's routine that have a 3D clip
+            const have = rows.map(r => r[0]).filter(n => POSE_VID[poseKey(n)]);
+            const nm = have.length ? have[Math.floor(Date.now() / 864e5) % have.length] : 'Vrikshasana · Tree pose', k = have.length ? poseKey(nm) : 'vriksha';
+            return `<div class="yg-hero"><span class="yg-wrap vid" role="button" tabindex="0" aria-label="Play animation of ${esc(nm)}">${vidTag(POSE_VID[k], '3D animation of ' + nm, 'yg-vid')}<i class="cm-pplay fa-solid fa-expand" aria-hidden="true"></i></span>
+            <div><small>Pose of the day · 3D guide</small><b>${esc(nm)}</b><p>${POSE_HOW[k]}</p></div></div>`;
+          })()}
           <table class="cm-table cm-t3 cm-yoga">
             <tr><th>Pose</th><th>Benefit</th><th>Time</th></tr>
             ${rows.map(r => `<tr><td>${poseCell(r[0])}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}
@@ -1568,6 +1577,8 @@ const CareMatePlan = (function () {
         desc: '15 minutes a day',
         html: `
           ${kpis([['fa-clock', '15 min', 'Per day'], ['fa-list-check', '3', 'Short practices']])}
+          <div class="yg-hero med"><span class="yg-wrap vid" role="button" tabindex="0" aria-label="Play guided meditation animation">${vidTag('meditation-seated', '3D animation of seated meditation', 'yg-vid')}<i class="cm-pplay fa-solid fa-expand" aria-hidden="true"></i></span>
+            <div><small>Guided practice · 3D guide</small><b>Sukhasana · Easy seated meditation</b><p>Sit tall with a relaxed jaw and soft shoulders, hands resting on your knees. Close your eyes and follow the slow rise and fall of your breath.</p></div></div>
           <div class="cm-breathe" role="img" aria-label="Breathing guide: breathe in and out slowly">
             <div class="cm-bcircle"><span class="in">Breathe in</span><span class="out">Breathe out</span></div>
             <div><b>Breathe with me</b><small>Let the circle grow as you breathe in for 4 counts, and shrink as you breathe out for 4 counts. Try 5 rounds.</small></div>
@@ -1789,7 +1800,8 @@ const CareMatePlan = (function () {
 
   /* ---------- page states ---------- */
   function showTab(id) {
-    document.querySelectorAll('.cm-tab').forEach(b => b.setAttribute('aria-selected', b.dataset.id === id));
+    document.querySelectorAll('.cm-tab, .cm-qa').forEach(b => b.setAttribute('aria-selected', b.dataset.id === id));
+    const qa = document.querySelector('.cm-qa[aria-selected="true"]'); if (qa && qa.scrollIntoView) { const bar = qa.parentElement; bar.scrollLeft = qa.offsetLeft - (bar.clientWidth - qa.offsetWidth) / 2; }
     document.querySelectorAll('.cm-sec').forEach(s => s.hidden = s.dataset.id !== id);
   }
 
@@ -2229,7 +2241,10 @@ const CareMatePlan = (function () {
     const tabs = areas.map(id => `<button type="button" role="tab" class="cm-tab" data-id="${id}" aria-selected="false">
         <span class="cm-tico"><i class="fa-solid ${GOAL[id].icon}"></i></span><span class="cm-tlabel">${GOAL[id].title}</span><i class="fa-solid fa-chevron-right cm-tchev"></i></button>`).join('');
 
+    const quick = areas.map(id => `<button type="button" class="cm-qa" data-id="${id}" aria-selected="false"><i class="fa-solid ${GOAL[id].icon}"></i><span>${GOAL[id].title.replace(' & Stress Relief', '').replace('Condition Info', 'Condition')}</span></button>`).join('');
+
     $('cmCard').innerHTML = `
+      <div class="cm-qbar" id="cmQbar" role="tablist" aria-label="Your areas">${quick}</div>
       <div class="cm-banner">
         <div class="cm-bn-text">
           <span class="cm-eyebrow"><i class="fa-solid fa-leaf"></i> Your personalised plan</span>
@@ -2263,7 +2278,7 @@ const CareMatePlan = (function () {
       const hdr = document.querySelector('header'), off = (hdr ? hdr.offsetHeight : 70) + 10;
       window.scrollTo({ top: Math.max(0, target.getBoundingClientRect().top + window.pageYOffset - off), behavior: 'smooth' });
     };
-    document.querySelectorAll('.cm-tab').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('.cm-tab, .cm-qa').forEach(b => b.addEventListener('click', () => {
       showTab(b.dataset.id);
       if (window.innerWidth <= 900) toTop();            // phones: bring the opened area into view
     }));
@@ -2276,6 +2291,7 @@ const CareMatePlan = (function () {
       say('Plan saved');
     });
 
+    { const h = document.querySelector('header'); if (h) document.documentElement.style.setProperty('--cm-hdr', Math.round(h.getBoundingClientRect().height) + 'px'); }
     showTab(goals[0]);          // first selected area is visible by default
     bindDash(p, goals);
     bindChecklist();
