@@ -527,22 +527,44 @@ body .cm-toast.show{opacity:1;transform:translate(-50%,0)}
 html[data-theme=dark] .cm-pfig.vid{filter:none}
 .vd-ov{position:fixed;inset:0;z-index:5000;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(3,23,22,.82);backdrop-filter:blur(4px)}
 .vd-card{position:relative;width:min(100%,360px);max-height:100%;display:flex;flex-direction:column;gap:10px;align-items:center;padding:14px;border-radius:22px;background:#fff;box-shadow:0 30px 80px rgba(0,0,0,.45)}
-.vd-card video{width:100%;max-height:72vh;border-radius:16px;background:#dff1f8;object-fit:contain}
+.vd-card img{width:100%;max-height:72vh;border-radius:16px;background:#dff1f8;object-fit:contain}
 .vd-card p{margin:0;font:600 15px Poppins,system-ui,sans-serif;color:#031716;text-align:center}
 .vd-x{position:absolute;right:8px;top:8px;z-index:2;width:38px;height:38px;border:0;border-radius:50%;background:rgba(3,23,22,.75);color:#fff;font-size:22px;line-height:1;cursor:pointer}
 
-/* ===== "Your areas": always-visible quick bar on phones (sticks under the header while you scroll) ===== */
+/* ===== "Your areas": one clean row with all areas visible; sticks under the header while you scroll ===== */
 .cm-qbar{display:none}
 @media(max-width:900px){
-  .cm-qbar{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;position:sticky;top:var(--cm-hdr,66px);z-index:60;margin:-6px -6px 14px;padding:10px 8px;background:rgba(245,250,251,.96);backdrop-filter:blur(8px);border-bottom:1px solid #cfe3e4;border-radius:0 0 18px 18px;box-shadow:0 8px 18px rgba(3,23,22,.08)}
-  .cm-qbar::-webkit-scrollbar{display:none}
-  .cm-qa{flex:none;display:flex;align-items:center;gap:8px;min-height:46px;padding:0 16px;border-radius:99px;border:1.5px solid #b9d7d9;background:#fff;color:#031716;font:600 14px Poppins,system-ui,sans-serif;cursor:pointer;white-space:nowrap}
-  .cm-qa i{color:#0a7075;font-size:15px}
-  .cm-qa[aria-selected="true"]{background:#0a7075;border-color:#0a7075;color:#fff;box-shadow:0 8px 18px rgba(10,112,117,.35)}
+  .cm-qbar{display:flex;gap:4px;position:sticky;top:calc(var(--cm-hdr,66px) + 8px);z-index:60;margin:0 0 16px;padding:6px;background:#fff;border:1px solid #cfe3e4;border-radius:20px;box-shadow:0 10px 26px rgba(3,23,22,.14)}
+  .cm-qa{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:58px;padding:6px 2px;border:0;border-radius:15px;background:transparent;color:#3b6577;font:600 11px/1.1 Poppins,system-ui,sans-serif;cursor:pointer;transition:background .2s,color .2s}
+  .cm-qa i{font-size:18px;color:#0a7075}
+  .cm-qa span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cm-qa[aria-selected="true"]{background:#0a7075;color:#fff;box-shadow:0 6px 14px rgba(10,112,117,.35)}
   .cm-qa[aria-selected="true"] i{color:#fff}
   .cm-nav .cm-nav-h{color:#0a7075}
 }
-@media(max-width:640px){.cm-pfig.gif.vid{max-width:96px}}
+
+/* ===== Reminders: water + medicine cards ===== */
+.cm-rcards{display:grid;gap:12px;margin:0 0 16px}
+.cm-rcard{padding:14px;border-radius:18px;border:1px solid #cfe3e4;background:#fff;box-shadow:0 4px 14px rgba(3,23,22,.05)}
+.cm-rcard.water{background:linear-gradient(135deg,#e3f3fb,#fff 70%)}.cm-rcard.med{background:linear-gradient(135deg,#f1e8fa,#fff 70%)}
+.cm-rc-h{display:flex;align-items:center;gap:12px}
+.cm-rc-h>div{flex:1;min-width:0}.cm-rc-h b{display:block;font-size:.98em}.cm-rc-h small{display:block;color:#3b6577;font-size:.8em;margin-top:2px}
+.cm-rc-ico{flex:none;display:grid;place-items:center;width:42px;height:42px;border-radius:14px;background:#d4ecf8;color:#1f78b4;font-size:1.05em}
+.cm-rcard.med .cm-rc-ico{background:#e6d6f5;color:#7b3fb0}
+.cm-rc-b{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.cm-rc-b label{display:flex;align-items:center;gap:6px;font-size:.84em;font-weight:600;color:#031716}
+.cm-rc-b select,.cm-rc-b input[type=time]{font:600 .95em Poppins,system-ui,sans-serif;color:#0a7075;background:#fff;border:1px solid #cfe3e4;border-radius:10px;padding:7px 8px}
+.cm-yn{display:flex;gap:10px;margin-top:12px}
+.cm-yn button{flex:1;min-height:46px;border-radius:14px;border:1.5px solid #cdb8e6;background:#fff;color:#031716;font:600 .92em Poppins,system-ui,sans-serif;cursor:pointer}
+.cm-yn button.on{background:#7b3fb0;border-color:#7b3fb0;color:#fff}
+.cm-medf{margin-top:12px}.cm-medf p{margin:0 0 8px;font-size:.86em;color:#3b6577}
+.cm-medf input[type=text]{width:100%;box-sizing:border-box;font:500 .95em Poppins,system-ui,sans-serif;padding:10px 12px;border:1px solid #cfe3e4;border-radius:12px;margin-bottom:8px;background:#fff;color:#031716}
+.cm-medrow{display:flex;gap:8px;align-items:center}
+.cm-medrow input[type=time]{flex:1;min-width:0;font:600 1em Poppins,system-ui,sans-serif;color:#7b3fb0;background:#f1e8fa;border:0;border-radius:12px;padding:10px}
+.cm-medrow .cm-btn{flex:none;padding:0 16px;gap:6px}
+.cm-medlist{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.cm-medchip{padding:5px 11px;border-radius:99px;background:#f1e8fa;color:#5f2f8c;font-size:.8em;font-weight:600}
+
 /* yoga routine on phones: each pose is a card (picture + name, then benefit and time), so nothing is cut off at the right edge */
 @media(max-width:640px){
   .cm-card .cm-table.cm-yoga,.cm-yoga tbody,.cm-yoga tr{display:block;width:100%}

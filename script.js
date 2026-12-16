@@ -1078,9 +1078,9 @@ const CareMatePlan = (function () {
      add a line here, e.g.  bhuj: 'yoga-bhujangasana.gif'  */
   const POSE_GIF = { vriksha: 'yoga-vrikshasana.webp', tadasana: 'yoga-tadasana.webp', trikona: 'yoga-trikonasana.webp' };
 
-  /* 3D animated clips (folder /videos: .mp4 + .jpg poster). To add one: put the files there and add a line, e.g.  marj: 'yoga-cat-cow' */
+  /* 3D animated GIFs (folder /animations). To add one: put the .gif there and add a line, e.g.  marj: 'yoga-cat-cow' */
   const POSE_VID = { vriksha: 'yoga-tree', bhuj: 'yoga-cobra', bala: 'yoga-childs-pose', pawan: 'yoga-knees-chest', shava: 'yoga-relax', viparita: 'yoga-legs-up' };
-  const vidTag = (v, label, cls) => `<video class="${cls}" muted loop playsinline preload="none" poster="videos/${v}.jpg" data-src="videos/${v}.mp4" aria-label="${esc(label)}"></video>`;
+  const vidTag = (v, label, cls) => `<img class="${cls}" src="animations/${v}.gif" data-full="animations/${v}.gif" alt="${esc(label)}" loading="lazy" decoding="async">`;
 
   const poseCell = name => {
     const k = poseKey(name), g = POSE_GIF[k], v = POSE_VID[k];
@@ -1610,6 +1610,10 @@ const CareMatePlan = (function () {
       return {
         desc: 'Set your own times, add new ones or delete any',
         html: `
+          <div class="cm-rcards">
+            <div class="cm-rcard water" id="cmWater"></div>
+            <div class="cm-rcard med" id="cmMed"></div>
+          </div>
           <div id="cmRemList"></div>
           <form class="cm-radd" id="cmRemAdd" autocomplete="off">
             <input type="text" id="cmRemLabel" placeholder="New reminder, e.g. Take a walk" maxlength="40" aria-label="Reminder name" required>
@@ -1743,15 +1747,91 @@ const CareMatePlan = (function () {
     box.querySelectorAll('[data-f]').forEach(inp => inp.addEventListener('change', () => {
       const r = reminders[inp.dataset.i], f = inp.dataset.f;
       r[f] = f === 'on' ? inp.checked : (inp.value || r[f]);
-      saveRem(); drawReminders();
+      saveRem(); drawReminders(); drawMed();
       if (f === 'on' && inp.checked && !(window.cmNotifyOn && window.cmNotifyOn())) askNotify();
     }));
     box.querySelectorAll('.cm-del').forEach(btn => btn.addEventListener('click', () => {
-      reminders.splice(btn.dataset.i, 1); saveRem(); drawReminders();
+      reminders.splice(btn.dataset.i, 1); saveRem(); drawReminders(); drawMed();
     }));
   }
 
+  /* ---------- hourly water reminder (everyone, ON by default) ----------
+     Rings every N hours between a start and end time. Kept separate from the reminder list, so the other alarms are untouched. */
+  const WATER_KEY = 'careMateWater';
+  const waterCfg = () => { let w = null; try { w = JSON.parse(localStorage.getItem(WATER_KEY) || 'null'); } catch (e) {} return Object.assign({ on: true, every: 1, from: '08:00', to: '21:00' }, w || {}); };
+  const saveWater = w => { try { localStorage.setItem(WATER_KEY, JSON.stringify(w)); } catch (e) {} };
+  const hm = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(t || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; };
+  const waterFiredKey = 'careMateWaterFired';
+  function checkWater() {
+    const w = waterCfg(); if (!w.on) return;
+    const a = hm(w.from), b = hm(w.to), step = Math.max(1, +w.every || 1) * 60; if (a == null || b == null || b < a) return;
+    const now = new Date(), nowMin = now.getHours() * 60 + now.getMinutes(); let f;
+    try { f = JSON.parse(sessionStorage.getItem(waterFiredKey) || '{}'); } catch (e) { f = {}; } if (f.d !== dayKey()) f = { d: dayKey(), k: [] };
+    for (let t = a; t <= b; t += step) {
+      const diff = nowMin - t;
+      if (diff >= 0 && diff <= 10 && !f.k.includes(t)) {
+        f.k.push(t);
+        if (!reminders.some(r => r.on && /water/i.test(r.label) && hm(r.time) === t)) ring({ label: 'Drink a glass of water' });   // the list's own water alarm at the same minute already rings
+        break;
+      }
+    }
+    try { sessionStorage.setItem(waterFiredKey, JSON.stringify(f)); } catch (e) {}
+  }
+  setInterval(checkWater, 10000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkWater(); });
+  window.addEventListener('focus', checkWater);
+
+  function drawWater() {
+    const box = $('cmWater'); if (!box) return;
+    const w = waterCfg();
+    box.innerHTML = `
+      <div class="cm-rc-h"><span class="cm-rc-ico"><i class="fa-solid fa-droplet"></i></span>
+        <div><b>Drink water reminder</b><small>${w.on ? 'Rings every ' + (w.every == 1 ? 'hour' : w.every + ' hours') + ', ' + esc(w.from) + ' to ' + esc(w.to) : 'Turned off'}</small></div>
+        <label class="cm-switch"><input type="checkbox" id="cmWon" ${w.on ? 'checked' : ''} aria-label="Turn the water reminder on or off"><span></span></label></div>
+      <div class="cm-rc-b" ${w.on ? '' : 'hidden'}>
+        <label>Every <select id="cmWev">${[1, 2, 3].map(n => `<option value="${n}" ${+w.every === n ? 'selected' : ''}>${n === 1 ? '1 hour' : n + ' hours'}</option>`).join('')}</select></label>
+        <label>From <input type="time" id="cmWfrom" value="${esc(w.from)}"></label>
+        <label>To <input type="time" id="cmWto" value="${esc(w.to)}"></label>
+      </div>`;
+    const upd = () => { saveWater({ on: $('cmWon').checked, every: +$('cmWev').value, from: $('cmWfrom').value || '08:00', to: $('cmWto').value || '21:00' }); };
+    $('cmWon').addEventListener('change', () => { upd(); drawWater(); if ($('cmWon').checked && !(window.cmNotifyOn && window.cmNotifyOn())) askNotify(); });
+    ['cmWev', 'cmWfrom', 'cmWto'].forEach(id => $(id).addEventListener('change', () => { upd(); drawWater(); }));
+  }
+
+  /* ---------- medicine reminder: asks if the person takes medicine and at what time, then sets the alarm ---------- */
+  const MED_KEY = 'careMateMedAsk';
+  const medAns = () => { try { return localStorage.getItem(MED_KEY) || ''; } catch (e) { return ''; } };
+  const setMedAns = v => { try { localStorage.setItem(MED_KEY, v); } catch (e) {} };
+  const isMed = r => /^medicine\b/i.test(r.label);
+  function drawMed() {
+    const box = $('cmMed'); if (!box) return;
+    const a = medAns(), mine = reminders.filter(isMed).sort((x, y) => x.time.localeCompare(y.time));
+    box.innerHTML = `
+      <div class="cm-rc-h"><span class="cm-rc-ico"><i class="fa-solid fa-pills"></i></span>
+        <div><b>Do you take any medicine?</b><small>${a === 'yes' ? 'Tell us the time and we set the alarm' : a === 'no' ? 'No medicine reminders needed' : 'Choose one so we can remind you on time'}</small></div></div>
+      <div class="cm-yn" role="group" aria-label="Do you take medicine?">
+        <button type="button" class="${a === 'yes' ? 'on' : ''}" data-a="yes"><i class="fa-solid fa-check"></i> Yes, I do</button>
+        <button type="button" class="${a === 'no' ? 'on' : ''}" data-a="no"><i class="fa-solid fa-xmark"></i> No</button>
+      </div>
+      ${a === 'yes' ? `
+      <form class="cm-medf" id="cmMedForm" autocomplete="off">
+        <p>At what time do you take it? Add each time of day.</p>
+        <input type="text" id="cmMedName" maxlength="24" placeholder="Medicine name (optional)" aria-label="Medicine name">
+        <div class="cm-medrow"><input type="time" id="cmMedTime" value="08:00" required aria-label="Time to take medicine"><button class="cm-btn small" type="submit"><i class="fa-solid fa-bell"></i> Set alarm</button></div>
+      </form>
+      ${mine.length ? '<div class="cm-medlist">' + mine.map(r => `<span class="cm-medchip"><i class="fa-solid fa-pills"></i> ${esc(r.time)} · ${esc(r.label.replace(/^medicine:?\s*/i, '') || 'Medicine')}</span>`).join('') + '</div>' : ''}` : ''}`;
+    box.querySelectorAll('.cm-yn button').forEach(b => b.addEventListener('click', () => { setMedAns(b.dataset.a); drawMed(); }));
+    const f = $('cmMedForm'); if (f) f.addEventListener('submit', e => {
+      e.preventDefault();
+      const time = $('cmMedTime').value, nm = $('cmMedName').value.trim(); if (!time) return;
+      reminders.push({ label: ('Medicine' + (nm ? ': ' + nm : '')).slice(0, 40), time, on: true });
+      saveRem(); drawReminders(); drawMed(); say('Medicine alarm set for ' + time);
+      if (!(window.cmNotifyOn && window.cmNotifyOn())) askNotify();
+    });
+  }
+
   function bindReminders() {
+    drawWater(); drawMed();
     drawReminders(); paintNotify();
     const nb = $('cmRemNotify'); if (nb) nb.addEventListener('click', () => {
       if (window.cmNotifyOn && window.cmNotifyOn()) { window.cmSettings.notify = false; window.cmSave(); paintNotify(); say('Notifications off. Reminders still show in the app.'); }
@@ -2241,7 +2321,7 @@ const CareMatePlan = (function () {
     const tabs = areas.map(id => `<button type="button" role="tab" class="cm-tab" data-id="${id}" aria-selected="false">
         <span class="cm-tico"><i class="fa-solid ${GOAL[id].icon}"></i></span><span class="cm-tlabel">${GOAL[id].title}</span><i class="fa-solid fa-chevron-right cm-tchev"></i></button>`).join('');
 
-    const quick = areas.map(id => `<button type="button" class="cm-qa" data-id="${id}" aria-selected="false"><i class="fa-solid ${GOAL[id].icon}"></i><span>${GOAL[id].title.replace(' & Stress Relief', '').replace('Condition Info', 'Condition')}</span></button>`).join('');
+    const quick = areas.map(id => `<button type="button" class="cm-qa" data-id="${id}" aria-selected="false"><i class="fa-solid ${GOAL[id].icon}"></i><span>${({ diet: 'Diet', yoga: 'Yoga', meditation: 'Calm', reminders: 'Alarms', info: 'Info', dietitian: 'Ask' })[id] || GOAL[id].title}</span></button>`).join('');
 
     $('cmCard').innerHTML = `
       <div class="cm-qbar" id="cmQbar" role="tablist" aria-label="Your areas">${quick}</div>
