@@ -84,7 +84,7 @@
     /* Log out = remove this device's copy only. The data stays safe in the account and comes back at the next login.
        Edits not yet saved to the server are sent first so nothing is lost. */
     /* stop background reminders on this device, so the next person here does not get this person's reminders */
-    try { if (window.cmPushDisable) window.cmPushDisable(); else navigator.serviceWorker && navigator.serviceWorker.ready.then(r => r.pushManager.getSubscription()).then(s => { if (s) { fetch(BASE + '/api/push/unsubscribe', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t }, body: JSON.stringify({ endpoint: s.endpoint }), keepalive: true }).catch(() => {}); s.unsubscribe(); } }).catch(() => {}); } catch (e) {}
+    try { if (window.cmPushDisable) window.cmPushDisable().then(() => { try { localStorage.removeItem('careMatePushOff'); } catch (e) {} }); else navigator.serviceWorker && navigator.serviceWorker.ready.then(r => r.pushManager.getSubscription()).then(s => { if (s) { fetch(BASE + '/api/push/unsubscribe', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t }, body: JSON.stringify({ endpoint: s.endpoint }), keepalive: true }).catch(() => {}); s.unsubscribe(); } }).catch(() => {}); } catch (e) {}
     const bye = () => fetch(BASE + '/api/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + t }, keepalive: true }).catch(() => {});
     const pending = [...new Set([...json(DIRTY, []), ...waiting])].map(k => { clearTimeout(timers[k]); return push(k); });                               // each push reads its data right now, before the clean-up below
     pending.length ? Promise.allSettled(pending).then(bye) : bye();

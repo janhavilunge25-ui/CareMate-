@@ -708,3 +708,6 @@ body.hp-profile main.form-page>.pf-backrow{width:min(100%,680px);box-sizing:bord
 @media(max-width:700px){body.hp-profile main.form-page{align-items:stretch}}
 body.hp-profile .form-card button[type=submit].btn{background:linear-gradient(135deg,#0a7075,#0c969c)!important;animation:none!important}
 body.hp-profile .form-card button[type=submit].btn::before,body.hp-profile .form-card button[type=submit].btn::after{display:none!important}
+
+/* Back button: left side of the page */
+body.hp-profile main.form-page>.pf-backrow{align-self:flex-start;width:100%;max-width:none;padding-left:max(14px,3vw)}

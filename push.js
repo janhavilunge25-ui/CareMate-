@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   var BASE = window.CAREMATE_API || (location.protocol === 'file:' ? 'http://localhost:3000' : '');
-  var ON = 'careMatePushOn';
+  var ON = 'careMatePushOn', OFF = 'careMatePushOff';   // OFF = the person switched it off on purpose
   var supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   var ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   var standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
@@ -45,6 +45,7 @@
     if (busy) return Promise.resolve();
     var s = status(); if (s === 'unsupported' || s === 'ios-install' || s === 'blocked') { draw(); return Promise.resolve(); }
     if (!tok()) { msg = 'Please log in to turn this on.'; draw(); return Promise.resolve(); }
+    try { localStorage.removeItem(OFF); } catch (e) {}
     busy = true; msg = ''; draw();
     var ask = Notification.permission === 'granted' ? Promise.resolve('granted') : Promise.resolve(Notification.requestPermission());
     return ask.then(function (p) {
@@ -56,7 +57,7 @@
 
   function disable() {
     var t0 = tok();                                     // remember it now: a log-out removes the token a moment later
-    try { localStorage.removeItem(ON); } catch (e) {}
+    try { localStorage.removeItem(ON); localStorage.setItem(OFF, '1'); } catch (e) {}
     if (!supported) return Promise.resolve();
     return navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) {
       if (!sub) return; var ep = sub.endpoint;
@@ -100,6 +101,13 @@
 
   /* each visit: if the person turned it on before, quietly make sure the server still knows this device (also fixes a changed time zone or key) */
   window.addEventListener('load', function () {
-    if (supported && tok() && Notification.permission === 'granted' && localStorage.getItem(ON) === '1') subscribe().catch(function () {});
+    if (!supported || !tok()) return;
+    var off = localStorage.getItem(OFF) === '1';
+    if (Notification.permission === 'granted' && !off) subscribe().catch(function () {});            // ON by default
+    else if (Notification.permission === 'default' && !off && !(ios && !standalone)) {
+      /* ON by default: browsers only allow the permission question after a tap, so ask on the first tap */
+      var ask = function () { document.removeEventListener('pointerdown', ask, true); setTimeout(function () { if (tok() && localStorage.getItem(OFF) !== '1') enable(true); }, 300); };
+      document.addEventListener('pointerdown', ask, true);
+    }
   });
 })();
