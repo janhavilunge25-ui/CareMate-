@@ -16,6 +16,7 @@
  *   GET    /api/dashboard                                     -> today's goals + week/month report (server-side)
  *   GET    /api/reminders      PUT /api/reminders { reminders: [...] }
  *   PUT    /api/kv/:key        { value }
+ *   GET    /api/push/key       POST /api/push/subscribe { subscription, tz }   POST /api/push/unsubscribe { endpoint }   POST /api/push/test
  *   DELETE /api/data                                          -> permanently wipes profile, plan, log, reminders and signs out every device
  *   DELETE /api/me                                            -> deletes the account
  *   POST   /api/chat          { messages: [{role,text}], context }   -> { reply, followUps, urgent }   (needs ANTHROPIC_API_KEY)
@@ -89,6 +90,7 @@ const GOALS = ['diet', 'yoga', 'meditation', 'dietitian'];
 /* ---------- free trial + subscription ----------
    Every new account gets TRIAL_DAYS of full access. After that a subscription is needed. The owner (ADMIN_EMAIL) is never limited.
    Edit PLANS to change prices (rupees) and length. UPI_ID / UPI_NAME are only shown next to the scanner on the payment screen. */
+const push = require('./push');
 const DAY = 864e5, TRIAL_DAYS = +process.env.TRIAL_DAYS || 3;
 const PLANS = {
   monthly:   { label: 'Monthly',   days: 30,  price: 199  },
@@ -407,6 +409,21 @@ async function api(req, res, url) {
     return send(res, 200, { ok: true });
   }
 
+  /* ----- reminders when the app is closed (Web Push) ----- */
+  if (route === 'GET /api/push/key') return send(res, 200, { key: push.vapid().publicKey });
+  if (route === 'POST /api/push/subscribe') {
+    const b = await readJson(req);
+    if (!push.validSub(b.subscription)) bad('This device could not be registered for background reminders.');
+    push.save(uid, b.subscription, b.tz);
+    return send(res, 200, { ok: true });
+  }
+  if (route === 'POST /api/push/unsubscribe') { const b = await readJson(req); if (typeof b.endpoint === 'string') push.remove(uid, b.endpoint); return send(res, 200, { ok: true }); }
+  if (route === 'POST /api/push/test') {
+    const subs = push.subsOf(uid); if (!subs.length) bad('Turn on background reminders on this device first.');
+    const codes = await Promise.all(subs.map(s => push.sendTo(s, { title: 'CareMate', body: 'Background reminders are working. You will be reminded even when CareMate is closed.', tag: 'caremate-test', url: 'profile.html' })));
+    return send(res, 200, { ok: codes.some(c => c >= 200 && c < 300), sent: codes.length });
+  }
+
   const kv = req.method === 'PUT' && url.pathname.match(/^\/api\/kv\/([A-Za-z0-9_-]{1,40})$/);
   if (kv) { const b = await readJson(req); store.setKv(uid, kv[1], String(b.value ?? '').slice(0, 2000)); return send(res, 200, { ok: true }); }
 
@@ -490,5 +507,8 @@ const server = http.createServer(async (req, res) => {
   } catch (e) { console.log('[CareMate] Admin reset failed: ' + e.message); }
 })();
 
-if (require.main === module) server.listen(PORT, () => console.log(`CareMate running at http://localhost:${PORT}`));
+if (require.main === module) {
+  server.listen(PORT, () => console.log(`CareMate running at http://localhost:${PORT}`));
+  push.start(uid => { const u = store.findById(uid); return !!u && !(u.blocked && !isAdmin(u)) && access(u).state !== 'expired'; });   // background reminders
+}
 module.exports = server;

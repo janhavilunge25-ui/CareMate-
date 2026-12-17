@@ -1,0 +1,101 @@
+/* CareMate: reminders even when the app is closed (Web Push).
+ * Works with the service worker (sw.js) and the server (backend/push.js). Shows a card in Reminders. */
+(function () {
+  'use strict';
+  var BASE = window.CAREMATE_API || (location.protocol === 'file:' ? 'http://localhost:3000' : '');
+  var ON = 'careMatePushOn';
+  var supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  var ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  var busy = false, msg = '';
+
+  function tok() { try { return localStorage.getItem('careMateToken'); } catch (e) { return null; } }
+  function call(method, path, body, token) {
+    return fetch(BASE + path, { method: method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (token || tok()) }, body: body ? JSON.stringify(body) : undefined, keepalive: true })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, status: r.status, data: d }; }); })
+      .catch(function () { return { ok: false, offline: true, data: {} }; });
+  }
+  function keyBytes(b64) { var p = '='.repeat((4 - b64.length % 4) % 4), s = atob((b64 + p).replace(/-/g, '+').replace(/_/g, '/')), o = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) o[i] = s.charCodeAt(i); return o; }
+  function sameKey(sub, bytes) { try { var a = new Uint8Array(sub.options.applicationServerKey); if (a.length !== bytes.length) return false; for (var i = 0; i < a.length; i++) if (a[i] !== bytes[i]) return false; return true; } catch (e) { return false; } }
+
+  function status() {
+    if (!supported) return ios && !standalone ? 'ios-install' : 'unsupported';
+    if (ios && !standalone) return 'ios-install';
+    if (Notification.permission === 'denied') return 'blocked';
+    if (Notification.permission === 'granted' && localStorage.getItem(ON) === '1') return 'on';
+    return 'off';
+  }
+
+  /* register this device with the server (safe to call again and again) */
+  function subscribe() {
+    return navigator.serviceWorker.ready.then(function (reg) {
+      return call('GET', '/api/push/key').then(function (k) {
+        if (!k.ok || !k.data.key) throw new Error(k.offline ? 'offline' : 'server');
+        var bytes = keyBytes(k.data.key);
+        return reg.pushManager.getSubscription().then(function (sub) {
+          if (sub && !sameKey(sub, bytes)) return sub.unsubscribe().then(function () { return null; });
+          return sub;
+        }).then(function (sub) { return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes }); })
+          .then(function (sub) { return call('POST', '/api/push/subscribe', { subscription: sub.toJSON(), tz: -new Date().getTimezoneOffset() }); });
+      });
+    }).then(function (r) { if (!r.ok) throw new Error(r.offline ? 'offline' : 'server'); try { localStorage.setItem(ON, '1'); } catch (e) {} });
+  }
+
+  function enable(silent) {
+    if (busy) return Promise.resolve();
+    var s = status(); if (s === 'unsupported' || s === 'ios-install' || s === 'blocked') { draw(); return Promise.resolve(); }
+    if (!tok()) { msg = 'Please log in to turn this on.'; draw(); return Promise.resolve(); }
+    busy = true; msg = ''; draw();
+    var ask = Notification.permission === 'granted' ? Promise.resolve('granted') : Promise.resolve(Notification.requestPermission());
+    return ask.then(function (p) {
+      if (p !== 'granted') { msg = 'Notifications are blocked. Allow them for this site in your browser settings.'; return; }
+      return subscribe().then(function () { msg = silent ? '' : 'Done. CareMate will remind you even when it is closed.'; });
+    }).catch(function (e) { msg = e && e.message === 'offline' ? 'No internet connection. Try again when you are online.' : 'Could not turn this on. Please try again in a moment.'; })
+      .then(function () { busy = false; draw(); });
+  }
+
+  function disable() {
+    var t0 = tok();                                     // remember it now: a log-out removes the token a moment later
+    try { localStorage.removeItem(ON); } catch (e) {}
+    if (!supported) return Promise.resolve();
+    return navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) {
+      if (!sub) return; var ep = sub.endpoint;
+      return sub.unsubscribe().then(function () { return t0 ? call('POST', '/api/push/unsubscribe', { endpoint: ep }, t0) : null; });
+    }).catch(function () {}).then(function () { msg = 'Background reminders are off.'; draw(); });
+  }
+
+  function test() {
+    if (busy) return; busy = true; msg = 'Sending a test...'; draw();
+    call('POST', '/api/push/test').then(function (r) {
+      busy = false;
+      msg = r.ok && r.data.ok ? 'Test sent. Close CareMate and it should arrive in a few seconds.' : (r.data && r.data.error) || 'The test could not be sent. Turn it off and on again.';
+      draw();
+    });
+  }
+
+  function draw() {
+    var box = document.getElementById('cmPush'); if (!box) return;
+    var s = status(), on = s === 'on';
+    var sub = { on: 'On for this device. You get reminders even when CareMate is closed.',
+      off: 'Get your medicine, meal, yoga and water reminders even when CareMate is closed.',
+      blocked: 'Notifications are blocked. Allow them for this site in your browser settings, then come back.',
+      'ios-install': 'On iPhone: tap Share, then “Add to Home Screen”. Open CareMate from your home screen and turn this on.',
+      unsupported: 'This browser cannot send reminders when closed. Try Chrome on Android, or install CareMate to your home screen.' }[s];
+    box.innerHTML = '<div class="cm-rc-h"><span class="cm-rc-ico"><i class="fa-solid fa-bell"></i></span><div><b>Reminders when CareMate is closed</b><small></small></div>' +
+      '<span class="cm-pstate ' + (on ? 'ok' : '') + '">' + (on ? 'ON' : 'OFF') + '</span></div>' +
+      (s === 'off' || on ? '<div class="cm-pbtns">' + (on ? '<button type="button" class="cm-pb" data-a="test">Send test</button><button type="button" class="cm-pb ghost" data-a="off">Turn off</button>'
+        : '<button type="button" class="cm-pb" data-a="on"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Please wait...' : 'Turn on') + '</button>') + '</div>' : '') +
+      '<p class="cm-pmsg" role="status"></p>';
+    box.querySelector('small').textContent = sub; box.querySelector('.cm-pmsg').textContent = msg;
+    box.querySelectorAll('.cm-pb').forEach(function (b) { b.addEventListener('click', function () { var a = b.dataset.a; if (a === 'on') enable(false); else if (a === 'off') disable(); else test(); }); });
+  }
+
+  window.cmPushDraw = draw;
+  window.cmPushEnable = function (silent) { return enable(silent !== false); };
+  window.cmPushDisable = disable;
+
+  /* each visit: if the person turned it on before, quietly make sure the server still knows this device (also fixes a changed time zone or key) */
+  window.addEventListener('load', function () {
+    if (supported && tok() && Notification.permission === 'granted' && localStorage.getItem(ON) === '1') subscribe().catch(function () {});
+  });
+})();

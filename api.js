@@ -23,7 +23,8 @@
     careMatePlan:      () => ['PUT', '/api/plan',      { goals: (json('careMatePlan', {}) || {}).goals || [] }],
     careMateLog:       () => ['PUT', '/api/log',       { log: json('careMateLog', {}) }],
     careMateReminders: () => ['PUT', '/api/reminders', { reminders: json('careMateReminders', []) }],
-    careMateWeek:      () => ['PUT', '/api/kv/week',   { value: get('careMateWeek') }]
+    careMateWeek:      () => ['PUT', '/api/kv/week',   { value: get('careMateWeek') }],
+    careMateWater:     () => ['PUT', '/api/kv/water',  { value: get('careMateWater') || '' }]
   };
   const LOCAL_KEYS = Object.keys(SYNC);
 
@@ -82,6 +83,8 @@
     const t = token(); if (!t) return;
     /* Log out = remove this device's copy only. The data stays safe in the account and comes back at the next login.
        Edits not yet saved to the server are sent first so nothing is lost. */
+    /* stop background reminders on this device, so the next person here does not get this person's reminders */
+    try { if (window.cmPushDisable) window.cmPushDisable(); else navigator.serviceWorker && navigator.serviceWorker.ready.then(r => r.pushManager.getSubscription()).then(s => { if (s) { fetch(BASE + '/api/push/unsubscribe', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t }, body: JSON.stringify({ endpoint: s.endpoint }), keepalive: true }).catch(() => {}); s.unsubscribe(); } }).catch(() => {}); } catch (e) {}
     const bye = () => fetch(BASE + '/api/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + t }, keepalive: true }).catch(() => {});
     const pending = [...new Set([...json(DIRTY, []), ...waiting])].map(k => { clearTimeout(timers[k]); return push(k); });                               // each push reads its data right now, before the clean-up below
     pending.length ? Promise.allSettled(pending).then(bye) : bye();
@@ -100,6 +103,7 @@
     put('careMateLog', d.log, !!d.log && Object.keys(d.log).length > 0);
     put('careMateReminders', d.reminders, Array.isArray(d.reminders));
     put('careMateWeek', d.kv && d.kv.week, !!(d.kv && d.kv.week));
+    put('careMateWater', d.kv && d.kv.water, !!(d.kv && d.kv.water));
   }
 
   /* kind: 'login' | 'register'. Returns { ok, hasPlan } | { error } | { offline } */

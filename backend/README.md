@@ -53,3 +53,13 @@ On the free plan keep `ADMIN_RESET_PASSWORD` set, otherwise the account disappea
 ## Log out vs Delete all my data
 - **Log out:** clears this device only (the temporary copy). Any edit not yet saved is sent to the server first. Log in again with the same email and password and everything comes back from the account.
 - **Delete all my data:** after a clear warning, the profile, plan, progress, reminders and PIN are erased from this device and permanently from the database (deleted rows are overwritten, `secure_delete`), and every device is signed out. The login itself still works but starts empty. If the server cannot be reached nothing is deleted and the user is told to try again.
+
+## Reminders when the app is closed
+
+CareMate sends **Web Push** notifications from the server, so a reminder rings even when the app or browser tab is closed.
+
+- Works on Android (Chrome/Edge/Samsung Internet) and desktop browsers. On iPhone (iOS 16.4+) the person must first use *Share > Add to Home Screen* and open CareMate from the home screen.
+- Needs **HTTPS** (Render gives this) and the person must tap **Turn on** in *Reminders > Reminders when CareMate is closed* and allow notifications.
+- The server checks every 20 seconds which reminders are due, in each person's own time zone, and sends the push.
+- **The server must be awake at reminder time.** Render's free plan puts the service to sleep after about 15 minutes without visitors. Use a paid always-on instance, or ping `/api/health` every 5 minutes (for example with UptimeRobot) so it stays awake.
+- Keys are created automatically on first start and kept in the database. To keep them fixed, set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and optionally `VAPID_SUBJECT` (`mailto:you@example.com`).

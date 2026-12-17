@@ -80,12 +80,13 @@ const q = {
                              (SELECT MAX(updated_at) FROM daily_log WHERE user_id = u.id) AS lastLog
                            FROM users u LEFT JOIN profiles p ON p.user_id = u.id LEFT JOIN plans pl ON pl.user_id = u.id
                            ORDER BY u.id DESC`),
-  wipe: ['profiles', 'plans', 'daily_log', 'reminders', 'user_kv'].map(t => db.prepare(`DELETE FROM ${t} WHERE user_id = ?`))
+  wipe: ['profiles', 'plans', 'daily_log', 'reminders', 'user_kv', 'push_subs'].map(t => db.prepare(`DELETE FROM ${t} WHERE user_id = ?`))
 };
 
 const parse = (s, fallback) => { try { return JSON.parse(s); } catch (e) { return fallback; } };
 
 module.exports = {
+  rawDb: db,
   db, tx,
   createUser(name, email, password) {
     const { salt, hash } = hashPassword(password);

@@ -3,6 +3,10 @@
   const $ = id => document.getElementById(id);
   const WOMEN = ['pcod', 'pcos', 'pregnancy'];
 
+  /* keep the page exactly below the header (no gap) whatever the header height is */
+  const setHdr = () => { const h = document.querySelector('header'); if (h) document.documentElement.style.setProperty('--cm-hdr', Math.round(h.getBoundingClientRect().height) + 'px'); };
+  setHdr(); window.addEventListener('resize', setHdr); window.addEventListener('load', setHdr); if (document.fonts && document.fonts.ready) document.fonts.ready.then(setHdr);
+
   /* Back: from the plan go to the form, from the form go to the home page */
   const back = $('pfBack');
   if (back) back.addEventListener('click', () => {

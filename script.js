@@ -1611,6 +1611,7 @@ const CareMatePlan = (function () {
         desc: 'Set your own times, add new ones or delete any',
         html: `
           <div class="cm-rcards">
+            <div class="cm-rcard push" id="cmPush"></div>
             <div class="cm-rcard water" id="cmWater"></div>
             <div class="cm-rcard med" id="cmMed"></div>
           </div>
@@ -1867,7 +1868,7 @@ const CareMatePlan = (function () {
   }
 
   function bindReminders() {
-    drawWater(); drawMed();
+    drawWater(); drawMed(); if (window.cmPushDraw) window.cmPushDraw();
     drawReminders(); paintNotify();
     const nb = $('cmRemNotify'); if (nb) nb.addEventListener('click', () => {
       if (window.cmNotifyOn && window.cmNotifyOn()) { window.cmSettings.notify = false; window.cmSave(); paintNotify(); say('Notifications off. Reminders still show in the app.'); }

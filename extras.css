@@ -618,7 +618,27 @@ html[data-theme=dark] .cm-pfig.vid{filter:none}
 
 /* ===== "Let's personalize your routine": no outer margins, the page runs edge to edge on phones ===== */
 @media(max-width:700px){
-  body.hp-profile main.form-page:has(>.form-card:not([hidden])){padding:calc(var(--cm-hdr,66px) + 2px) 0 96px!important}
+  body.hp-profile main.form-page:has(>.form-card:not([hidden])){padding:var(--cm-hdr,70px) 0 96px!important}
   body.hp-profile main.form-page>.form-card{margin:0!important;width:100%!important;max-width:100%!important;border-radius:0!important;border-left:0!important;border-right:0!important;box-shadow:none!important;padding:0 0 30px!important}
+  body.hp-profile .form-card .pf-hero{padding:22px 14px 30px!important}
+  body.hp-profile .form-card .pf-hero::before{display:none}
+  body.hp-profile .form-card form{padding-left:12px!important;padding-right:12px!important}
+  body.hp-profile .form-card .pf-trust{padding-left:12px!important;padding-right:12px!important}
+  body.hp-profile .form-card .pf-motive{margin-left:12px!important;margin-right:12px!important}
 }
 .cm-medf>.cm-btn{background:linear-gradient(135deg,#7b3fb0,#5f2f8c);color:#fff;border:0;border-radius:14px;font:600 1em Poppins,system-ui,sans-serif;display:flex;align-items:center;cursor:pointer;box-shadow:0 8px 18px rgba(95,47,140,.3)}
+
+/* ===== background reminders card ===== */
+.cm-rcard.push{background:linear-gradient(135deg,#e4f6ee,#fff 70%)}
+.cm-rcard.push .cm-rc-ico{background:#cfeedd;color:#1f8a4c}
+.cm-pstate{flex:none;padding:3px 11px;border-radius:99px;background:#eceff0;color:#5d6b6c;font-size:.72em;font-weight:700;letter-spacing:.06em}
+.cm-pstate.ok{background:#d6f1e1;color:#1b7a43}
+.cm-pbtns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.cm-pb{flex:1;min-width:120px;min-height:44px;border-radius:14px;border:0;background:#0a7075;color:#fff;font:600 .92em Poppins,system-ui,sans-serif;cursor:pointer}
+.cm-pb.ghost{background:#fff;color:#0a7075;border:1.5px solid #b9d7d9}
+.cm-pb:disabled{opacity:.6}
+.cm-pmsg{margin:8px 0 0;font-size:.82em;color:#3b6577;min-height:1em}
+@media(max-width:700px){
+  body.hp-profile .form-card .pf-trust{margin-left:0!important;margin-right:0!important}
+  body.hp-profile .form-card .pf-live,body.hp-profile .form-card .pf-note{margin-left:12px!important;margin-right:12px!important}
+}
