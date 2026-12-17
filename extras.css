@@ -5,7 +5,8 @@ body.hp-profile{--ac:#0A7075;--ac2:#032F30;--ac3:#0C969C;--soft:#6BA3BE;--slate:
 /* helper buttons */
 .pf-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .pf-back{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--ac);background:#fff;color:var(--ac);padding:7px 14px;border-radius:999px;font:500 13px Poppins,sans-serif;cursor:pointer}
-.pf-back:hover{background:var(--ac);color:#fff}
+@media(hover:hover){.pf-back:hover{background:var(--ac);color:#fff}}
+.pf-back:active{background:#e8f4f4}
 
 /* chatbot */
 .cb-fab{position:fixed;right:18px;bottom:18px;z-index:900;width:58px;height:58px;border-radius:50%;border:0;background:linear-gradient(135deg,#0A7075,#0C969C);color:#fff;font-size:22px;cursor:pointer;box-shadow:0 10px 26px rgba(3,47,48,.38);transition:transform .2s,box-shadow .2s}
@@ -578,3 +579,46 @@ html[data-theme=dark] .cm-pfig.vid{filter:none}
   .cm-yoga td:nth-child(3)::before{content:"\23F1  "}
 }
 @media(max-width:640px){.cm-yoga .cm-pfig:not(.gif){width:118px;max-width:118px;flex:none}.cm-yoga .cm-pname{flex:1}}
+
+/* ===== Back button: first thing on the left of the header, no sticky "pressed" colour on touch screens ===== */
+.navigation>#pfBack{order:-1;flex:none;margin:0 10px 0 0;padding:0 14px 0 11px;min-height:42px;gap:6px;font-weight:600;white-space:nowrap}
+.navigation>#pfBack:focus:not(:focus-visible){outline:none}
+.navigation>.pf-right{margin-left:auto}
+@media(max-width:420px){.navigation>#pfBack{padding:0;width:42px;justify-content:center;margin-right:6px}.navigation>#pfBack span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
+
+/* ===== Hide-able areas bar ===== */
+.cm-qbar[hidden]{display:none!important}
+.cm-qx{flex:none;align-self:center;width:30px;height:30px;margin-left:2px;border:0;border-radius:50%;background:#eef4f5;color:#3b6577;font-size:20px;line-height:1;cursor:pointer}
+.cm-qshow{margin-left:8px;padding:3px 10px;border:1px solid #b9d7d9;border-radius:99px;background:#fff;color:#0a7075;font:600 11px Poppins,sans-serif;cursor:pointer;text-transform:none;letter-spacing:0}
+@media(min-width:901px){.cm-qshow{display:none}}
+
+/* ===== Medicine tablets: count, colour and time for each ===== */
+.cm-count{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:14px 0 10px;font-size:.88em;font-weight:600}
+.cm-step{display:flex;align-items:center;gap:6px;flex:none}
+.cm-step button{width:38px;height:38px;border-radius:50%;border:1.5px solid #cdb8e6;background:#fff;color:#7b3fb0;font-size:20px;line-height:1;cursor:pointer}
+.cm-step b{min-width:26px;text-align:center;font-size:1.1em}
+.cm-medcard{margin:0 0 10px;padding:12px;border:1px solid #e0d2f0;border-radius:16px;background:#fff}
+.cm-medcard-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.cm-medpick{padding:2px 10px;border-radius:99px;background:#f1e8fa;color:#5f2f8c;font-size:.76em;font-weight:600}
+.cm-medcard .cm-mname{width:100%;box-sizing:border-box;font:500 .95em Poppins,system-ui,sans-serif;padding:10px 12px;border:1px solid #cfe3e4;border-radius:12px;background:#fff;color:#031716}
+.cm-swatches{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.cm-sw{width:34px;height:34px;border-radius:50%;border:2px solid rgba(3,23,22,.18);background:var(--c);cursor:pointer;padding:0;position:relative}
+.cm-sw.wh{border-color:#aab8ba}
+.cm-sw.on{outline:3px solid #7b3fb0;outline-offset:2px}
+.cm-sw.on::after{content:"\2713";position:absolute;inset:0;display:grid;place-items:center;font:700 15px sans-serif;color:#fff;text-shadow:0 0 3px rgba(0,0,0,.6)}
+.cm-sw.wh.on::after,.cm-sw[data-c="Yellow"].on::after{color:#4a3a00;text-shadow:none}
+.cm-medtime{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:.85em;font-weight:600}
+.cm-medtime input{font:600 1em Poppins,system-ui,sans-serif;color:#7b3fb0;background:#f1e8fa;border:0;border-radius:12px;padding:9px 10px}
+.cm-medhint{margin:2px 0 12px;font-size:.8em;color:#3b6577;line-height:1.5}
+.cm-medf>.cm-btn{width:100%;justify-content:center;gap:8px;min-height:48px}
+.cm-medlist small{display:block;width:100%;font-weight:700;font-size:.72em;letter-spacing:.06em;text-transform:uppercase;color:#5f2f8c;margin-bottom:2px}
+.cm-medchip{display:inline-flex;align-items:center;gap:6px}
+.cm-dotc{width:14px;height:14px;border-radius:50%;background:var(--c);border:1.5px solid rgba(3,23,22,.25);flex:none}
+.cm-medx{border:0;background:transparent;color:#5f2f8c;font-size:18px;line-height:1;cursor:pointer;padding:0 0 0 2px}
+
+/* ===== "Let's personalize your routine": no outer margins, the page runs edge to edge on phones ===== */
+@media(max-width:700px){
+  body.hp-profile main.form-page:has(>.form-card:not([hidden])){padding:calc(var(--cm-hdr,66px) + 2px) 0 96px!important}
+  body.hp-profile main.form-page>.form-card{margin:0!important;width:100%!important;max-width:100%!important;border-radius:0!important;border-left:0!important;border-right:0!important;box-shadow:none!important;padding:0 0 30px!important}
+}
+.cm-medf>.cm-btn{background:linear-gradient(135deg,#7b3fb0,#5f2f8c);color:#fff;border:0;border-radius:14px;font:600 1em Poppins,system-ui,sans-serif;display:flex;align-items:center;cursor:pointer;box-shadow:0 8px 18px rgba(95,47,140,.3)}

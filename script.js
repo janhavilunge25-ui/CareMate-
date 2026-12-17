@@ -1733,7 +1733,7 @@ const CareMatePlan = (function () {
       const pt = remPart(r.time), head = pt[0] !== part ? '<div class="cm-rpart ' + pt[2] + '"><i class="fa-solid ' + pt[1] + '"></i> ' + pt[0] + '</div>' : ''; part = pt[0];
       return head + `
       <div class="cm-rrow ${r.on ? '' : 'off'} ${pt[2]}">
-        <span class="cm-rdot"><i class="fa-solid ${remIcon(r.label)}"></i></span>
+        <span class="cm-rdot"${r.med ? ` style="background:${esc(r.med.hex)};border-color:${r.med.hex === '#ffffff' ? '#9aa8aa' : esc(r.med.hex)};color:${/^#(ffffff|f9d71c|f59a23|f48fb1)$/.test(r.med.hex) ? '#4a3a00' : '#fff'}"` : ''}><i class="fa-solid ${remIcon(r.label)}"></i></span>
         <div class="cm-rbody">
           <input type="text" value="${esc(r.label)}" data-i="${i}" data-f="label" maxlength="40" aria-label="Reminder name">
           <div class="cm-rctl">
@@ -1798,35 +1798,71 @@ const CareMatePlan = (function () {
     ['cmWev', 'cmWfrom', 'cmWto'].forEach(id => $(id).addEventListener('change', () => { upd(); drawWater(); }));
   }
 
-  /* ---------- medicine reminder: asks if the person takes medicine and at what time, then sets the alarm ---------- */
+  /* ---------- medicine reminders: how many tablets -> name + colour + time for each -> one alarm per tablet ---------- */
   const MED_KEY = 'careMateMedAsk';
   const medAns = () => { try { return localStorage.getItem(MED_KEY) || ''; } catch (e) { return ''; } };
   const setMedAns = v => { try { localStorage.setItem(MED_KEY, v); } catch (e) {} };
-  const isMed = r => /^medicine\b/i.test(r.label);
+  const MED_COLORS = [['White', '#ffffff'], ['Yellow', '#f9d71c'], ['Orange', '#f59a23'], ['Pink', '#f48fb1'], ['Red', '#e53935'], ['Purple', '#8e44ad'], ['Blue', '#2f80ed'], ['Green', '#43a047'], ['Brown', '#8d5b3a'], ['Grey', '#9e9e9e']];
+  const isMed = r => !!r.med || /^medicine\b/i.test(r.label);
+  const medForm = { n: 1, items: [{ name: '', color: '', time: '08:00' }] };
+  const medSet = n => { n = Math.max(1, Math.min(8, n)); while (medForm.items.length < n) medForm.items.push({ name: '', color: '', time: ['08:00', '14:00', '20:00', '12:00', '18:00', '22:00', '06:00', '10:00'][medForm.items.length] || '08:00' }); medForm.items.length = n; medForm.n = n; };
+
   function drawMed() {
     const box = $('cmMed'); if (!box) return;
     const a = medAns(), mine = reminders.filter(isMed).sort((x, y) => x.time.localeCompare(y.time));
+    const cards = medForm.items.map((it, i) => `
+      <div class="cm-medcard" data-i="${i}">
+        <div class="cm-medcard-h"><b>Tablet ${i + 1}</b><span class="cm-medpick" data-pick="${i}">${it.color ? esc(it.color) : 'Pick the colour'}</span></div>
+        <input type="text" class="cm-mname" data-i="${i}" maxlength="16" placeholder="Name, e.g. Iron (optional)" value="${esc(it.name)}" aria-label="Name of tablet ${i + 1}">
+        <div class="cm-swatches" role="group" aria-label="Colour of tablet ${i + 1}">
+          ${MED_COLORS.map(c => `<button type="button" class="cm-sw${it.color === c[0] ? ' on' : ''}${c[0] === 'White' ? ' wh' : ''}" data-i="${i}" data-c="${c[0]}" style="--c:${c[1]}" aria-label="${c[0]}" aria-pressed="${it.color === c[0]}"></button>`).join('')}
+        </div>
+        <label class="cm-medtime">Time to take it <input type="time" class="cm-mtime" data-i="${i}" value="${esc(it.time)}" required></label>
+      </div>`).join('');
     box.innerHTML = `
       <div class="cm-rc-h"><span class="cm-rc-ico"><i class="fa-solid fa-pills"></i></span>
-        <div><b>Do you take any medicine?</b><small>${a === 'yes' ? 'Tell us the time and we set the alarm' : a === 'no' ? 'No medicine reminders needed' : 'Choose one so we can remind you on time'}</small></div></div>
+        <div><b>Do you take any medicine?</b><small>${a === 'yes' ? 'Add each tablet with its colour and time. We remind you at that time.' : a === 'no' ? 'No medicine reminders needed' : 'Choose one so we can remind you on time'}</small></div></div>
       <div class="cm-yn" role="group" aria-label="Do you take medicine?">
         <button type="button" class="${a === 'yes' ? 'on' : ''}" data-a="yes"><i class="fa-solid fa-check"></i> Yes, I do</button>
         <button type="button" class="${a === 'no' ? 'on' : ''}" data-a="no"><i class="fa-solid fa-xmark"></i> No</button>
       </div>
       ${a === 'yes' ? `
       <form class="cm-medf" id="cmMedForm" autocomplete="off">
-        <p>At what time do you take it? Add each time of day.</p>
-        <input type="text" id="cmMedName" maxlength="24" placeholder="Medicine name (optional)" aria-label="Medicine name">
-        <div class="cm-medrow"><input type="time" id="cmMedTime" value="08:00" required aria-label="Time to take medicine"><button class="cm-btn small" type="submit"><i class="fa-solid fa-bell"></i> Set alarm</button></div>
-      </form>
-      ${mine.length ? '<div class="cm-medlist">' + mine.map(r => `<span class="cm-medchip"><i class="fa-solid fa-pills"></i> ${esc(r.time)} · ${esc(r.label.replace(/^medicine:?\s*/i, '') || 'Medicine')}</span>`).join('') + '</div>' : ''}` : ''}`;
+        <div class="cm-count"><span>How many tablets do you take in a day?</span>
+          <div class="cm-step"><button type="button" id="cmMedMinus" aria-label="Fewer tablets">&minus;</button><b id="cmMedN">${medForm.n}</b><button type="button" id="cmMedPlus" aria-label="More tablets">+</button></div></div>
+        ${cards}
+        <p class="cm-medhint"><i class="fa-solid fa-circle-info"></i> Forgot which tablet is which? Tell us its colour and we will say “take your pink tablet” at that time.</p>
+        <button class="cm-btn" type="submit"><i class="fa-solid fa-bell"></i> Set ${medForm.n > 1 ? medForm.n + ' alarms' : 'alarm'}</button>
+      </form>` : ''}
+      ${mine.length ? '<div class="cm-medlist"><small>Your medicine alarms</small>' + mine.map(r => `<span class="cm-medchip"><i class="cm-dotc" style="--c:${r.med ? r.med.hex : '#7b3fb0'}"></i> ${esc(r.time)} · ${esc(r.label.replace(/^medicine:?\s*/i, '') || 'Medicine')}<button type="button" class="cm-medx" data-t="${esc(r.time)}" data-l="${esc(r.label)}" aria-label="Remove ${esc(r.label)} at ${esc(r.time)}">&times;</button></span>`).join('') + '</div>' : ''}`;
     box.querySelectorAll('.cm-yn button').forEach(b => b.addEventListener('click', () => { setMedAns(b.dataset.a); drawMed(); }));
-    const f = $('cmMedForm'); if (f) f.addEventListener('submit', e => {
+    box.querySelectorAll('.cm-medx').forEach(b => b.addEventListener('click', () => {
+      const i = reminders.findIndex(r => r.time === b.dataset.t && r.label === b.dataset.l); if (i < 0) return;
+      reminders.splice(i, 1); saveRem(); drawReminders(); drawMed();
+    }));
+    const f = $('cmMedForm'); if (!f) return;
+    $('cmMedMinus').addEventListener('click', () => { medSet(medForm.n - 1); drawMed(); });
+    $('cmMedPlus').addEventListener('click', () => { medSet(medForm.n + 1); drawMed(); });
+    f.querySelectorAll('.cm-mname').forEach(e => e.addEventListener('input', () => { medForm.items[+e.dataset.i].name = e.value; }));
+    f.querySelectorAll('.cm-mtime').forEach(e => e.addEventListener('change', () => { medForm.items[+e.dataset.i].time = e.value; }));
+    f.querySelectorAll('.cm-sw').forEach(e => e.addEventListener('click', () => {            // colour chosen: update this card only, keep what was typed
+      const i = +e.dataset.i; medForm.items[i].color = medForm.items[i].color === e.dataset.c ? '' : e.dataset.c;
+      f.querySelectorAll('.cm-sw[data-i="' + i + '"]').forEach(x => { const on = x.dataset.c === medForm.items[i].color; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
+      f.querySelector('[data-pick="' + i + '"]').textContent = medForm.items[i].color || 'Pick the colour';
+    }));
+    f.addEventListener('submit', e => {
       e.preventDefault();
-      const time = $('cmMedTime').value, nm = $('cmMedName').value.trim(); if (!time) return;
-      reminders.push({ label: ('Medicine' + (nm ? ': ' + nm : '')).slice(0, 40), time, on: true });
-      saveRem(); drawReminders(); drawMed(); say('Medicine alarm set for ' + time);
-      if (!(window.cmNotifyOn && window.cmNotifyOn())) askNotify();
+      for (let i = 0; i < medForm.items.length; i++) { const it = medForm.items[i]; if (!it.color && !it.name.trim()) { say('Tablet ' + (i + 1) + ': pick its colour or type its name'); return; } if (!it.time) { say('Tablet ' + (i + 1) + ': choose the time'); return; } }
+      let added = 0;
+      medForm.items.forEach(it => {
+        const hex = (MED_COLORS.find(c => c[0] === it.color) || [0, '#7b3fb0'])[1], nm = it.name.trim();
+        const label = ('Medicine: ' + [it.color, nm].filter(Boolean).join(' · ')).slice(0, 40);
+        if (reminders.some(r => r.time === it.time && r.label === label)) return;
+        reminders.push({ label, time: it.time, on: true, med: { color: it.color, hex, name: nm } }); added++;
+      });
+      saveRem(); drawReminders(); medForm.n = 1; medForm.items = [{ name: '', color: '', time: '08:00' }]; drawMed();
+      say(added ? (added > 1 ? added + ' medicine alarms are set' : 'Medicine alarm is set') : 'These alarms are already set');
+      if (added && !(window.cmNotifyOn && window.cmNotifyOn())) askNotify();
     });
   }
 
@@ -1852,8 +1888,9 @@ const CareMatePlan = (function () {
   /* one place that rings a reminder: message, phone notification, sound, vibration */
   function ring(r, force) {
     if (!force && window.cmSettings && window.cmSettings.notify === false) return;      // Settings > Reminder notifications is OFF
-    say('Reminder: ' + r.label);
-    if (window.cmNotify) window.cmNotify(r.label);
+    const txt = r.med ? 'Time to take your ' + (r.med.color ? r.med.color.toLowerCase() + ' ' : '') + 'tablet' + (r.med.name ? ' (' + r.med.name + ')' : '') : r.label;
+    say(r.med ? txt : 'Reminder: ' + r.label);
+    if (window.cmNotify) window.cmNotify(txt);
     if (window.cmPlayTone) window.cmPlayTone();
     try { if (navigator.vibrate) navigator.vibrate([300, 150, 300]); } catch (e) {}
   }
@@ -2321,10 +2358,11 @@ const CareMatePlan = (function () {
     const tabs = areas.map(id => `<button type="button" role="tab" class="cm-tab" data-id="${id}" aria-selected="false">
         <span class="cm-tico"><i class="fa-solid ${GOAL[id].icon}"></i></span><span class="cm-tlabel">${GOAL[id].title}</span><i class="fa-solid fa-chevron-right cm-tchev"></i></button>`).join('');
 
+    const qOff = () => { try { return localStorage.getItem('careMateQbarOff') === '1'; } catch (e) { return false; } };
     const quick = areas.map(id => `<button type="button" class="cm-qa" data-id="${id}" aria-selected="false"><i class="fa-solid ${GOAL[id].icon}"></i><span>${({ diet: 'Diet', yoga: 'Yoga', meditation: 'Calm', reminders: 'Alarms', info: 'Info', dietitian: 'Ask' })[id] || GOAL[id].title}</span></button>`).join('');
 
     $('cmCard').innerHTML = `
-      <div class="cm-qbar" id="cmQbar" role="tablist" aria-label="Your areas">${quick}</div>
+      <div class="cm-qbar" id="cmQbar" role="tablist" aria-label="Your areas"${qOff() ? ' hidden' : ''}>${quick}<button type="button" class="cm-qx" id="cmQx" aria-label="Hide this bar">&times;</button></div>
       <div class="cm-banner">
         <div class="cm-bn-text">
           <span class="cm-eyebrow"><i class="fa-solid fa-leaf"></i> Your personalised plan</span>
@@ -2340,7 +2378,7 @@ const CareMatePlan = (function () {
 
       <div class="cm-layout">
         <aside class="cm-nav">
-          <p class="cm-nav-h">Your areas</p>
+          <p class="cm-nav-h">Your areas <button type="button" class="cm-qshow" id="cmQshow" ${qOff() ? '' : 'hidden'}>Show quick bar</button></p>
           <div class="cm-tabs" role="tablist" aria-label="Selected areas">${tabs}</div>
         </aside>
         <div class="cm-main">${sections}</div>
@@ -2371,6 +2409,10 @@ const CareMatePlan = (function () {
       say('Plan saved');
     });
 
+    { const qb = $('cmQbar'), qs = $('cmQshow');
+      const setQ = off => { try { localStorage.setItem('careMateQbarOff', off ? '1' : '0'); } catch (e) {} if (qb) qb.hidden = off; if (qs) qs.hidden = !off; };
+      if ($('cmQx')) $('cmQx').addEventListener('click', () => setQ(true));
+      if (qs) qs.addEventListener('click', () => setQ(false)); }
     { const h = document.querySelector('header'); if (h) document.documentElement.style.setProperty('--cm-hdr', Math.round(h.getBoundingClientRect().height) + 'px'); }
     showTab(goals[0]);          // first selected area is visible by default
     bindDash(p, goals);
