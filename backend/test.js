@@ -17,11 +17,18 @@ server.listen(0, async () => {
   const day = o => { const d = new Date(Date.now() - o * 864e5); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   try {
     assert.equal((await call('POST', '/api/register', { name: 'A', email: 'x', password: '1' })).status, 400);
-    const reg = await call('POST', '/api/register', { name: 'Asha Patil', email: 'Asha@Example.com', password: 'secret1' });
+    const reg = await call('POST', '/api/register', { name: 'Asha Patil', email: 'Asha@Gmail.com', password: 'secret1' });
     assert.equal(reg.status, 201); let t = reg.body.token;
-    assert.equal((await call('POST', '/api/register', { name: 'Asha', email: 'asha@example.com', password: 'secret1' })).status, 409);
-    assert.equal((await call('POST', '/api/login', { email: 'asha@example.com', password: 'wrong!!' })).status, 401);
-    const login = await call('POST', '/api/login', { email: 'asha@example.com', password: 'secret1' });
+    assert.equal((await call('POST', '/api/register', { name: 'Zed', email: 'zed@yahoo.com', password: 'secret1' })).status, 400);   // gmail only
+    const ph = await call('POST', '/api/register', { name: 'Ravi', phone: '9876543210', password: 'secret1' });
+    assert.equal(ph.status, 201); assert.equal(ph.body.user.phone, '919876543210');
+    assert.equal((await call('POST', '/api/register', { name: 'Ravi', phone: '919876543210', password: 'secret1' })).status, 409);
+    assert.equal((await call('POST', '/api/register', { name: 'Bad', phone: '12345', password: 'secret1' })).status, 400);
+    assert.equal((await call('POST', '/api/login', { phone: '919876543210', password: 'secret1' })).status, 200);
+    assert.equal((await call('POST', '/api/login', { phone: '919876543210', password: 'nope123' })).status, 401);
+    assert.equal((await call('POST', '/api/register', { name: 'Asha', email: 'asha@gmail.com', password: 'secret1' })).status, 409);
+    assert.equal((await call('POST', '/api/login', { email: 'asha@gmail.com', password: 'wrong!!' })).status, 401);
+    const login = await call('POST', '/api/login', { email: 'asha@gmail.com', password: 'secret1' });
     assert.equal(login.status, 200); assert.equal(login.body.user.name, 'Asha Patil');
     assert.equal((await call('GET', '/api/me')).status, 401);
 
@@ -55,21 +62,21 @@ server.listen(0, async () => {
     const own = await call('POST', '/api/register', { name: 'Owner', email: 'owner@example.com', password: 'secret2' });
     assert.equal(own.body.user.admin, true);
     const list = await call('GET', '/api/admin/users', null, own.body.token);
-    assert.equal(list.status, 200); assert.equal(list.body.users.length, 2);
+    assert.equal(list.status, 200); assert.equal(list.body.users.length, 3);
     assert.ok(!JSON.stringify(list.body).match(/password|salt|token/i));
     const det = await call('GET', '/api/admin/users/' + reg.body.user.id, null, own.body.token);
-    assert.equal(det.status, 200); assert.equal(det.body.user.email, 'asha@example.com'); assert.equal(det.body.profile.fullName, 'Asha Patil');
+    assert.equal(det.status, 200); assert.equal(det.body.user.email, 'asha@gmail.com'); assert.equal(det.body.profile.fullName, 'Asha Patil');
     assert.equal((await call('GET', '/api/admin/users/999', null, own.body.token)).status, 404);
 
     // ---- block / unblock (owner only) ----
     const ownTok = own.body.token;
     assert.equal((await call('POST', '/api/admin/users/' + reg.body.user.id + '/block', { blocked: true }, t)).status, 404);          // normal user cannot block anyone
     assert.equal((await call('POST', '/api/admin/users/' + own.body.user.id + '/block', { blocked: true }, ownTok)).status, 400);     // owner cannot block self
-    const t2 = (await call('POST', '/api/login', { email: 'asha@example.com', password: 'secret1' })).body.token;
+    const t2 = (await call('POST', '/api/login', { email: 'asha@gmail.com', password: 'secret1' })).body.token;
     assert.equal((await call('POST', '/api/admin/users/' + reg.body.user.id + '/block', { blocked: true }, ownTok)).status, 200);
     const blk = await call('GET', '/api/me', null, t2); assert.equal(blk.status, 403); assert.equal(blk.body.code, 'blocked');      // existing session stops at once
-    const blk2 = await call('POST', '/api/login', { email: 'asha@example.com', password: 'secret1' }); assert.equal(blk2.status, 403); assert.equal(blk2.body.code, 'blocked');
-    assert.equal((await call('GET', '/api/admin/users', null, ownTok)).body.users.find(u => u.email === 'asha@example.com').status, 'blocked');
+    const blk2 = await call('POST', '/api/login', { email: 'asha@gmail.com', password: 'secret1' }); assert.equal(blk2.status, 403); assert.equal(blk2.body.code, 'blocked');
+    assert.equal((await call('GET', '/api/admin/users', null, ownTok)).body.users.find(u => u.email === 'asha@gmail.com').status, 'blocked');
     assert.equal((await call('POST', '/api/admin/users/' + reg.body.user.id + '/block', { blocked: false }, ownTok)).status, 200);
     assert.equal((await call('GET', '/api/me', null, t2)).status, 200);                                                              // other emails / unblocked users work normally
 
@@ -99,12 +106,12 @@ server.listen(0, async () => {
     assert.equal(keep.status, 200);
     await call('POST', '/api/logout', null, t2);
     assert.equal((await call('GET', '/api/me', null, t2)).status, 401);                                                              // logged out
-    const again = await call('POST', '/api/login', { email: 'asha@example.com', password: 'secret1' });
+    const again = await call('POST', '/api/login', { email: 'asha@gmail.com', password: 'secret1' });
     assert.equal(again.body.data.profile.condition, 'diabetes');                                                                     // same email + password: data is back
-    const phone = (await call('POST', '/api/login', { email: 'asha@example.com', password: 'secret1' })).body.token;                // a second device
+    const phone = (await call('POST', '/api/login', { email: 'asha@gmail.com', password: 'secret1' })).body.token;                // a second device
     assert.equal((await call('DELETE', '/api/data', null, again.body.token)).status, 200);
     assert.equal((await call('GET', '/api/me', null, phone)).status, 401);                                                           // every device is signed out
-    const gone = await call('POST', '/api/login', { email: 'asha@example.com', password: 'secret1' });
+    const gone = await call('POST', '/api/login', { email: 'asha@gmail.com', password: 'secret1' });
     assert.ok(!gone.body.data.profile);                                                                                              // permanently gone
     const t2b = gone.body.token; t = t2b;
 
@@ -117,7 +124,7 @@ server.listen(0, async () => {
     assert.equal((await fetch(base + '/backend/db.js')).status, 404);
     await call('DELETE', '/api/data', null, t);
     assert.equal((await call('GET', '/api/sync', null, t)).status, 401);                                                              // delete-all also signs the user out
-    assert.equal((await call('POST', '/api/login', { email: 'asha@example.com', password: 'secret1' })).status, 200);                    // the account itself can still log in, with empty data
+    assert.equal((await call('POST', '/api/login', { email: 'asha@gmail.com', password: 'secret1' })).status, 200);                    // the account itself can still log in, with empty data
     console.log('All API checks passed');
   } catch (e) { console.error('FAILED:', e.message); process.exitCode = 1; }
   server.close(); fakeAI.close(); process.exit(process.exitCode || 0);

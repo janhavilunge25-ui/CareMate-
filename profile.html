@@ -54,6 +54,7 @@
 </header>
 
 <main class="form-page" id="main">
+    <div class="pf-backrow"><button type="button" class="pf-back" id="pfBack" aria-label="Go back"><i class="fa-solid fa-arrow-left"></i> Back</button></div>
     <div class="form-card" style="margin-top: 60px;">
         <div class="pf-hero">
             <div class="pf-badge"><i class="fa-solid fa-user-pen"></i><span class="rip"></span><span class="rip r2"></span></div>
@@ -88,7 +89,9 @@
         </div>
 
         <form id="profileForm" autocomplete="off">
-            <div class="pf-group"><span><i class="fa-solid fa-user"></i></span>About you</div>
+            
+            <section class="pf-sec" id="pfSec1">
+            <div class="pf-group"><span><i class="fa-solid fa-user"></i></span><b>About you</b><small>Basic details to personalise your plan</small></div>
             <div class="form-grid">
                 <div class="input-box">
                     <input type="text" id="fullName" required>
@@ -135,8 +138,10 @@
                     </select>
                 </div>
             </div>
+            </section>
 
-            <div class="pf-group"><span><i class="fa-solid fa-heart-pulse"></i></span>Your health</div>
+            <section class="pf-sec" id="pfSec2">
+            <div class="pf-group"><span><i class="fa-solid fa-heart-pulse"></i></span><b>Your health</b><small>The condition you want support with</small></div>
             <div class="select-box full">
                 <label>Health condition</label>
                 <p class="goals-sub" id="condHint">Women’s conditions (PCOD, PMOS, pregnancy) are shown only for women.</p>
@@ -234,8 +239,10 @@
                     </div>
                 </div>
             </div>
+            </section>
 
-            <div class="pf-group"><span><i class="fa-solid fa-bowl-food"></i></span>Food &amp; notes</div>
+            <section class="pf-sec" id="pfSec3">
+            <div class="pf-group"><span><i class="fa-solid fa-bowl-food"></i></span><b>Food &amp; notes</b><small>What you eat and anything we should know</small></div>
             <div class="select-box full">
                 <label>Food preference</label>
                 <select id="foodPref" required>
@@ -250,9 +257,10 @@
                 <textarea id="notes" rows="3" placeholder=" "></textarea>
                 <label>Allergies, restrictions or anything else we should know (optional)</label>
             </div>
+            </section>
 
-
-            <div class="pf-group"><span><i class="fa-solid fa-sliders"></i></span>Your preferences</div>
+            <section class="pf-sec" id="pfSec4">
+            <div class="pf-group"><span><i class="fa-solid fa-sliders"></i></span><b>Your preferences</b><small>Yoga, meal times and water</small></div>
             <!-- ADDED: more detailed preferences (all optional, every one changes the plan) -->
             <div class="goals-box full">
                 <label>Foods you avoid</label>
@@ -304,8 +312,10 @@
                     <option value="12">12 glasses</option>
                 </select>
             </div>
+            </section>
 
-            <div class="pf-group"><span><i class="fa-solid fa-bullseye"></i></span>Your goals</div>
+            <section class="pf-sec" id="pfSec5">
+            <div class="pf-group"><span><i class="fa-solid fa-bullseye"></i></span><b>Your goals</b><small>What would you like help with</small></div>
             <!-- ===== What would you like help with? — added below allergies, rest of form unchanged ===== -->
             <div class="goals-box full">
                 <label>What would you like help with?</label>
@@ -339,6 +349,7 @@
                     </label>
                 </div>
             </div>
+            </section>
 
             <button type="submit" class="btn">Get my plan <i class="fa-solid fa-arrow-right"></i></button>
             <p class="pf-note"><i class="fa-solid fa-shield-heart"></i> Your profile is securely synced to your account. You can delete your data anytime from the shield button. CareMate gives general wellness guidance only.</p>

@@ -105,6 +105,36 @@ coverBox.addEventListener('click', (e) => {
     inp.parentElement.appendChild(b);
   });
 
+  /* Email | Phone choice on both forms: email must be @gmail.com, phone is +91 and 10 digits */
+  const gmailOk = v => /^[a-z0-9._%+-]+@gmail\.com$/i.test(v.trim());
+  const phoneDigits = v => { let d = String(v).replace(/\D/g, ''); if (d.length > 10 && d.indexOf('91') === 0) d = d.slice(2); return d.slice(0, 10); };
+  const phoneOk = v => /^[6-9]\d{9}$/.test(phoneDigits(v));
+  document.querySelectorAll('.cover_box form').forEach(f => {
+    const eb = f.elements.email && f.elements.email.closest('.input-box'); if (!eb) return;
+    const reg = !!f.elements.username;
+    f.dataset.mode = 'email';
+    const tg = document.createElement('div'); tg.className = 'auth-mode'; tg.setAttribute('role', 'tablist');
+    tg.innerHTML = '<button type="button" role="tab" class="on" data-m="email" aria-selected="true"><i class="fa-solid fa-envelope"></i> Email</button><button type="button" role="tab" data-m="phone" aria-selected="false"><i class="fa-solid fa-mobile-screen"></i> Phone</button>';
+    const hint = document.createElement('p'); hint.className = 'auth-hint';
+    const pb = document.createElement('div'); pb.className = 'input-box phone-box'; pb.hidden = true;
+    pb.innerHTML = '<span class="ph-pre">+91</span><input type="tel" name="phone" inputmode="numeric" autocomplete="tel-national" maxlength="14" aria-label="Mobile number"><label>Mobile number</label>';
+    eb.before(tg); eb.before(hint); eb.after(pb);
+    eb.querySelector('label').textContent = reg ? 'Gmail address' : 'Email';
+    const setMode = m => {
+      f.dataset.mode = m;
+      tg.querySelectorAll('button').forEach(b => { const on = b.dataset.m === m; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+      eb.hidden = m !== 'email'; pb.hidden = m !== 'phone'; f.elements.email.required = m === 'email';
+      hint.textContent = m === 'email' ? (reg ? 'Use your Gmail address, ending with @gmail.com' : 'Your account email (@gmail.com)') : 'Indian mobile number: +91 followed by 10 digits';
+      setErr(f.elements.email, ''); setErr(f.elements.phone, '');
+      const t = (m === 'email' ? f.elements.email : f.elements.phone); if (t && f.closest('.form-box.active')) t.focus();
+    };
+    tg.addEventListener('click', e => { const b = e.target.closest('button[data-m]'); if (b) setMode(b.dataset.m); });
+    f.elements.phone.addEventListener('input', e => { const i = e.target; i.value = phoneDigits(i.value); pb.classList.toggle('filled', !!i.value); });
+    setMode('email');
+  });
+  const idOf = el => el.email.form.dataset.mode === 'phone' ? { phone: '91' + phoneDigits(el.phone.value) } : { email: el.email.value.trim() };
+  const idField = el => el.email.form.dataset.mode === 'phone' ? el.phone : el.email;
+
   /* wires one form: validate -> ask the server (falls back to this device if it is not running) -> go to the profile page */
   function wire(formBox, kind, validate, buildUser) {
     const f = formBox && formBox.querySelector('form');
@@ -125,12 +155,12 @@ coverBox.addEventListener('click', (e) => {
 
       const API = window.CareMateAPI;
       const res = API
-        ? await API.auth(kind, { name: kind === 'register' ? el.username.value.trim() : undefined, email: el.email.value.trim(), password: el.password.value })
+        ? await API.auth(kind, Object.assign({ name: kind === 'register' ? el.username.value.trim() : undefined, password: el.password.value }, idOf(el)))
         : { offline: true };
 
       if (res.error) {                                   // wrong password, email already used, too many tries ...
         btn.disabled = false; btn.classList.remove('is-loading'); btn.textContent = label;
-        setErr(kind === 'login' ? el.password : el.email, res.error);
+        setErr(kind === 'login' && !/phone|email/i.test(res.error) ? el.password : idField(el), res.error);
         return;
       }
       if (res.offline) {                                 // server not running: keep working on this device only
@@ -144,9 +174,11 @@ coverBox.addEventListener('click', (e) => {
   }
 
   wire(loginForm, 'login', (el, chk) => {
-    chk(el.email,    emailOk(el.email.value),        'Enter a valid email address.');
+    if (loginForm.querySelector('form').dataset.mode === 'phone') chk(el.phone, phoneOk(el.phone.value), 'Enter 10 digits, starting with 6, 7, 8 or 9.');
+    else chk(el.email, emailOk(el.email.value), 'Enter a valid email address.');
     chk(el.password, el.password.value.length >= 6,  'Password must be at least 6 characters.');
   }, el => {
+    if (el.email.form.dataset.mode === 'phone') return { name: 'CareMate user', phone: '91' + phoneDigits(el.phone.value), email: '' };
     const email = el.email.value.trim(), u = getUser();
     const guess = email.split('@')[0].replace(/[._-]+/g, ' ');
     return { name: (u && u.email === email && u.name) ? u.name : guess.charAt(0).toUpperCase() + guess.slice(1), email };
@@ -154,11 +186,12 @@ coverBox.addEventListener('click', (e) => {
 
   wire(registerForm, 'register', (el, chk) => {
     chk(el.username, el.username.value.trim().length >= 2, 'Please enter your name.');
-    chk(el.email,    emailOk(el.email.value),              'Enter a valid email address.');
+    if (registerForm.querySelector('form').dataset.mode === 'phone') chk(el.phone, phoneOk(el.phone.value), 'Enter 10 digits, starting with 6, 7, 8 or 9.');
+    else chk(el.email, gmailOk(el.email.value), 'Email must end with @gmail.com (example: name@gmail.com).');
     chk(el.password, el.password.value.length >= 6,        'Password must be at least 6 characters.');
     chk(el.confirm,  el.confirm.value === el.password.value && el.confirm.value !== '', 'Passwords do not match.');
     chk(el.terms,    el.terms.checked,                     'Please accept the terms to continue.');
-  }, el => ({ name: el.username.value.trim(), email: el.email.value.trim() }));
+  }, el => ({ name: el.username.value.trim(), email: el.email.form.dataset.mode === 'phone' ? '' : el.email.value.trim(), phone: el.email.form.dataset.mode === 'phone' ? '91' + phoneDigits(el.phone.value) : '' }));
 
   /* "Forgot password?" has no server behind it yet, so say so clearly */
   document.querySelectorAll('.remember-forgot a[href="#"]').forEach(a => a.addEventListener('click', e => {

@@ -81,6 +81,18 @@ function throttle(ip) {
 setInterval(() => { const now = Date.now(); for (const [k, v] of hits) if (!v.some(t => now - t < 15 * 60e3)) hits.delete(k); }, 10 * 60e3).unref();
 
 /* ---------- validation ---------- */
+const gmailOk = v => typeof v === 'string' && v.length <= 254 && /^[a-z0-9._%+-]+@gmail\.com$/i.test(v);
+const phoneOk = v => /^91[6-9]\d{9}$/.test(v);                    // India: 91 + 10 digits starting 6-9
+const PHONE_DOMAIN = '@phone.caremate.invalid';                    // phone accounts are stored under this placeholder address
+const isPhoneAcct = e => String(e || '').endsWith(PHONE_DOMAIN);
+const cleanPhone = v => { const d = String(v || '').replace(/\D/g, ''); return d.length === 10 ? '91' + d : d; };
+/* who is signing in: { email } (the key stored in the DB) or an error text */
+function whoIs(b, register) {
+  if (b.phone) { const p = cleanPhone(b.phone); return phoneOk(p) ? { key: p + PHONE_DOMAIN, phone: p } : { err: 'Enter a valid Indian mobile number: 91 followed by 10 digits.' }; }
+  const e = String(b.email || '').trim().toLowerCase();
+  if (register ? !(gmailOk(e) || ADMIN_EMAILS.includes(e)) : !emailOk(e)) return { err: 'Enter a valid email ending with @gmail.com.' };
+  return { key: e };
+}
 const emailOk = v => typeof v === 'string' && v.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 const int = (v, min, max) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : 0; };
 const dayOk = d => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d + 'T00:00:00Z'));
@@ -105,7 +117,7 @@ function access(u, now = Date.now()) {
   if (trialEnds > now) return { state: 'trial', daysLeft: Math.ceil((trialEnds - now) / DAY), endsAt: trialEnds };
   return { state: 'expired', daysLeft: 0, endsAt: Math.max(trialEnds, subEnds) };
 }
-const publicUser = u => ({ id: u.id, name: u.name, email: u.email, admin: isAdmin(u), access: access(u) });
+const publicUser = u => ({ id: u.id, name: u.name, email: isPhoneAcct(u.email) ? '' : u.email, phone: isPhoneAcct(u.email) ? u.email.slice(0, 12) : '', admin: isAdmin(u), access: access(u) });
 function snapshot(id) {
   return { profile: store.getProfile(id), plan: store.getPlan(id), log: store.getLog(id), reminders: store.getReminders(id), kv: store.getKv(id) };
 }
@@ -240,20 +252,22 @@ async function api(req, res, url) {
 
   if (route === 'POST /api/register') {
     throttle(ip);
-    const b = await readJson(req), name = String(b.name || '').trim(), email = String(b.email || '').trim().toLowerCase(), pw = String(b.password || '');
+    const b = await readJson(req), name = String(b.name || '').trim(), pw = String(b.password || '');
+    const who = whoIs(b, true), email = who.key;
     if (name.length < 2 || name.length > 80) bad('Please enter your name.');
-    if (!emailOk(email)) bad('Enter a valid email address.');
+    if (who.err) bad(who.err);
     if (pw.length < 6 || pw.length > 128) bad('Password must be at least 6 characters.');
-    if (store.findByEmail(email)) bad('An account with this email already exists. Try logging in.', 409);
+    if (store.findByEmail(email)) bad('An account with this ' + (who.phone ? 'phone number' : 'email') + ' already exists. Try logging in.', 409);
     const id = store.createUser(name, email, pw);
     return send(res, 201, { token: store.createSession(id, SESSION_DAYS), user: publicUser(store.findById(id)), data: snapshot(id) });
   }
 
   if (route === 'POST /api/login') {
     throttle(ip);
-    const b = await readJson(req), email = String(b.email || '').trim().toLowerCase(), pw = String(b.password || '');
-    const u = emailOk(email) && pw ? store.findByEmail(email) : null;
-    if (!u || !store.verifyPassword(pw, u.salt, u.password_hash)) bad('Incorrect email or password.', 401);
+    const b = await readJson(req), pw = String(b.password || '');
+    const who = whoIs(b, false);
+    const u = !who.err && pw ? store.findByEmail(who.key) : null;
+    if (!u || !store.verifyPassword(pw, u.salt, u.password_hash)) bad('Incorrect ' + (b.phone ? 'phone number' : 'email') + ' or password.', 401);
     if (u.blocked && !isAdmin(u)) bad(BLOCKED_MSG, 403, 'blocked');
     store.touchLogin(u.id);
     return send(res, 200, { token: store.createSession(u.id, SESSION_DAYS), user: publicUser(store.findById(u.id)), data: snapshot(u.id) });
@@ -262,7 +276,7 @@ async function api(req, res, url) {
   if (route === 'POST /api/forgot') {
     throttle(ip);
     const b = await readJson(req), email = String(b.email || '').trim().toLowerCase();
-    if (!emailOk(email)) bad('Enter a valid email address.');
+    if (!emailOk(email) || isPhoneAcct(email)) bad('Password reset works with a Gmail account. Phone-number accounts cannot receive reset emails yet.');
     const u = store.findByEmail(email);
     if (u) {                                                          // same answer whether or not the account exists
       const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
@@ -330,7 +344,7 @@ async function api(req, res, url) {
     if (req.method === 'GET' && one) {
       const target = store.findById(+one[1]); if (!target) bad('User not found.', 404);
       const log = store.getLog(target.id), days = Object.keys(log).sort().slice(-30);
-      return send(res, 200, { user: { id: target.id, name: target.name, email: target.email, createdAt: target.created_at, blocked: !!target.blocked, access: access(target) }, payments: store.userPayments(target.id),
+      return send(res, 200, { user: { id: target.id, name: target.name, email: isPhoneAcct(target.email) ? '' : target.email, phone: isPhoneAcct(target.email) ? target.email.slice(0, 12) : '', createdAt: target.created_at, blocked: !!target.blocked, access: access(target) }, payments: store.userPayments(target.id),
         profile: store.getProfile(target.id), plan: store.getPlan(target.id), recentLog: Object.fromEntries(days.map(k => [k, log[k]])) });
     }
     bad('Not found.', 404);

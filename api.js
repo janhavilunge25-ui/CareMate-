@@ -109,11 +109,11 @@
   /* kind: 'login' | 'register'. Returns { ok, hasPlan } | { error } | { offline } */
   async function auth(kind, f) {
     const keepLocal = kind === 'register';                                   // a new account adopts what was filled in before signing up
-    const r = await request('POST', '/api/' + kind, kind === 'login' ? { email: f.email, password: f.password } : f);
+    const r = await request('POST', '/api/' + kind, kind === 'login' ? { email: f.email, phone: f.phone, password: f.password } : f);
     if (!r.ok) return r;
     const { token: t, user, data } = r.data;
     const local = keepLocal ? Object.fromEntries(LOCAL_KEYS.map(k => [k, get(k)])) : null;
-    clearLocal(); set(TOKEN, t); set('careMateUser', JSON.stringify({ name: user.name, email: user.email, admin: !!user.admin }));
+    clearLocal(); set(TOKEN, t); set('careMateUser', JSON.stringify({ name: user.name, email: user.email, phone: user.phone || '', admin: !!user.admin }));
     status = user.access || null;
     sessionStorage.removeItem('cmExpired');
     if (keepLocal) { LOCAL_KEYS.forEach(k => { if (local[k] !== null) set(k, local[k]); }); set(DIRTY, JSON.stringify(LOCAL_KEYS.filter(k => local[k] !== null))); flush(); }

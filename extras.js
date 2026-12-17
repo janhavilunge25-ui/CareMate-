@@ -111,6 +111,8 @@
     '<div class="st-h">Reminders</div>' +
     '<div class="st-row"><span>Reminder notifications</span><button type="button" class="st-sw" data-t="notify" aria-label="Reminder notifications"></button></div>' +
     '<small class="st-note" id="stNotifyMsg" role="status"></small>' +
+    '<div class="st-row"><span>Always notify me<br><small>even when CareMate is closed</small></span><button type="button" class="st-sw" data-t="bg" aria-label="Notify me even when CareMate is closed"></button></div>' +
+    '<small class="st-note" id="stBgMsg" role="status"></small>' +
     '<div class="st-row"><span>Reminder sound</span><select id="stTone" class="st-in st-sel" aria-label="Reminder sound"></select></div>' +
     '<div class="st-tbtns"><button type="button" data-g="play"><i class="fa-solid fa-play"></i> Preview</button><button type="button" data-g="music"><i class="fa-solid fa-music"></i> Use my own music</button></div>' +
     '<small class="st-note" id="stMusicNote"></small><input type="file" id="stMusic" accept="audio/*" hidden>' +
@@ -125,10 +127,10 @@
     '<small class="st-note">Log out clears this device only. Your data stays safe and returns when you log in again. Delete all my data erases it permanently.</small>' +
     '<button type="button" class="danger" data-g="wipe">Delete all my data</button><button type="button" class="ghost" data-g="x">Close</button></div>';
   document.body.appendChild(sp);
-  const on = k => k === 'quote' ? S.quote !== false : k === 'notify' ? S.notify !== false : !!S[k];
+  const on = k => k === 'quote' ? S.quote !== false : k === 'notify' ? S.notify !== false : k === 'bg' ? !!(window.cmPushStatus && window.cmPushStatus() === 'on') : !!S[k];
   const getU = () => { try { return JSON.parse(localStorage.getItem('careMateUser') || 'null') || {}; } catch (e) { return {}; } };
   const putU = u => { try { localStorage.setItem('careMateUser', JSON.stringify(u)); } catch (e) {} };
-  const uid = () => getU().email || 'Not set';
+  const uid = () => getU().email || (getU().phone ? '+' + getU().phone : 'Not set');
   const toneSel = sp.querySelector('#stTone');
   toneSel.innerHTML = Object.keys(window.cmTones).map(k => '<option value="' + k + '">' + window.cmTones[k].name + '</option>').join('') + '<option value="custom">My own music</option><option value="off">Silent</option>';
   function paintHeaderDp() {
@@ -147,6 +149,14 @@
     toneSel.value = (S.tone === 'custom' && !S.toneData) ? 'chime' : (S.tone || 'chime');
     sp.querySelector('#stMusicNote').textContent = S.toneData ? 'Your music: ' + (S.toneName || 'selected') : 'Pick any short song or tune from your device (up to 1.5 MB).';
     sp.querySelectorAll('.st-sw').forEach(b => b.setAttribute('aria-pressed', on(b.dataset.t)));
+    const bg = sp.querySelector('#stBgMsg');
+    if (bg) { const st = window.cmPushStatus ? window.cmPushStatus() : 'unsupported', m = window.cmPushMsg && window.cmPushMsg();
+      bg.textContent = m && (st === 'on' || st === 'off') ? m :
+        st === 'on' ? 'ON: reminders reach you whether CareMate is open or closed.' :
+        st === 'blocked' ? 'Notifications are blocked. Allow them for this site in your browser settings.' :
+        st === 'ios-install' ? 'On iPhone: tap Share, then “Add to Home Screen”, open CareMate from there and switch this on.' :
+        st === 'unsupported' ? 'This browser cannot notify when closed. Try Chrome on Android.' :
+        'OFF: reminders ring only while CareMate is open. Switch on to be reminded even when it is closed.'; }
     const nm2 = sp.querySelector('#stNotifyMsg');
     if (nm2 && !nm2._keep) nm2.textContent = S.notify === false ? 'Reminders are OFF. Nothing will ring or pop up.' :
       !('Notification' in window) ? 'Reminders ON: they ring inside the app. This browser cannot show pop-up notifications.' :
@@ -206,6 +216,7 @@
   sp.querySelector('#stNameIn').addEventListener('input', e => { const u = getU(), v = e.target.value.trim(); if (v) { u.name = v; putU(u); sp.querySelector('#stName').textContent = v; } });
   function openSettings() { paintSettings(); sp.querySelector('.st-dpm').hidden = true; sp.hidden = false; }
   window.openSettings = openSettings;
+  document.addEventListener('caremate-push', () => { if (!sp.hidden) paintSettings(); });
   document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (!cam.hidden) stopCam(); else if (!sp.hidden) sp.hidden = true; });
   paintHeaderDp();
   sp.addEventListener('click', ev => {
@@ -219,6 +230,11 @@
           S.notify = true; window.cmSave(); paintSettings();
           if (window.cmEnableNotify) window.cmEnableNotify(function (ok, text) { if (note) { note._keep = true; note.textContent = ok ? 'Reminders are ON: pop-up notification, sound and vibration. A test was sent.' : 'Reminders ON in the app. ' + text; } S.notify = true; window.cmSave(); paintSettings(); if (!ok && window.cmPlayTone) window.cmPlayTone(); setTimeout(function () { if (note) note._keep = false; }, 6000); });
         }
+      }
+      else if (k === 'bg') {
+        if (window.cmPushStatus && window.cmPushStatus() === 'on') { if (window.cmPushDisable) window.cmPushDisable(); }
+        else if (window.cmPushEnable) { S.notify = true; window.cmSave(); window.cmPushEnable(false); }
+        paintSettings();
       }
       else { S[k] = k === 'quote' ? !(S.quote !== false) : !S[k]; window.cmSave(); paintSettings(); } }
     if (g) { const a = g.dataset.g;

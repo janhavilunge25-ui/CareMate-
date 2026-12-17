@@ -140,7 +140,7 @@ module.exports = {
   /* Admin only (the route checks ADMIN_EMAIL). Never returns password hashes or session tokens. */
   adminList: () => q.adminUsers.all().map(r => {
     const p = parse(r.profile, null) || {}, g = parse(r.goals, null) || p.goals || [];
-    return { id: r.id, name: r.name, email: r.email, createdAt: r.createdAt, age: p.age || '', gender: p.gender || '', condition: p.condition || '',
+    return { id: r.id, name: r.name, email: String(r.email).endsWith('@phone.caremate.invalid') ? '+' + String(r.email).slice(0, 12) : r.email, createdAt: r.createdAt, age: p.age || '', gender: p.gender || '', condition: p.condition || '',
              foodPref: p.foodPref || '', goals: g, hasProfile: !!r.profile, lastActive: r.lastLog || r.profileUpdated || r.createdAt,
              blocked: !!r.blocked, trialStart: r.trialStart, subUntil: r.subUntil, lastLogin: r.lastLogin };
   }),

@@ -74,6 +74,7 @@
   }
 
   function draw() {
+    try { document.dispatchEvent(new CustomEvent('caremate-push')); } catch (e) {}
     var box = document.getElementById('cmPush'); if (!box) return;
     var s = status(), on = s === 'on';
     var sub = { on: 'On for this device. You get reminders even when CareMate is closed.',
@@ -91,6 +92,9 @@
   }
 
   window.cmPushDraw = draw;
+  window.cmPushStatus = status;
+  window.cmPushMsg = function () { return msg; };
+  window.cmPushBusy = function () { return busy; };
   window.cmPushEnable = function (silent) { return enable(silent !== false); };
   window.cmPushDisable = disable;
 
