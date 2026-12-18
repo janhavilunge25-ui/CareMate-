@@ -236,6 +236,19 @@ async function sendResetEmail(user, code) {
   return true;
 }
 
+/* "Ask our dietitian": the question is emailed to her (same EmailJS template as the Contact form / reset code) */
+async function sendAskEmail(user, who, focus, question) {
+  const e = process.env, to = e.DIETITIAN_EMAIL || 'dhanashripsarap@gmail.com';
+  const contact = isPhoneAcct(user.email) ? 'Phone: +' + user.email.slice(0, 12) : 'Email: ' + user.email;
+  const text = 'New question from a CareMate user\n\nName: ' + who + '\n' + contact + '\nFocus area: ' + focus + '\n\n' + question;
+  const payload = { service_id: e.EMAILJS_SERVICE_ID || 'service_4h46t3y', template_id: e.EMAILJS_ASK_TEMPLATE_ID || e.EMAILJS_RESET_TEMPLATE_ID || 'template_7n6qpik', user_id: e.EMAILJS_PUBLIC_KEY || 'MG6nTVi7clYTBAYfh',
+    template_params: { to_email: to, to_name: 'Dhanashree', reply_to: isPhoneAcct(user.email) ? to : user.email, from_name: who, name: who, user_name: who, email: isPhoneAcct(user.email) ? '' : user.email,
+      topic: 'Question from CareMate', title: 'Question from CareMate', subject: 'Question from CareMate: ' + who, message: text } };
+  if (e.EMAILJS_PRIVATE_KEY) payload.accessToken = e.EMAILJS_PRIVATE_KEY;
+  const r = await fetch('https://api.emailjs.com/api/v1.0/email/send', { method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(15000), body: JSON.stringify(payload) });
+  if (!r.ok) { console.log('[CareMate] EmailJS refused the dietitian email: ' + r.status + ' ' + (await r.text().catch(() => ''))); throw new Error('EmailJS ' + r.status); }
+}
+
 /* ---------- routes ---------- */
 async function api(req, res, url) {
   const route = req.method + ' ' + url.pathname.replace(/\/+$/, '');
@@ -271,6 +284,14 @@ async function api(req, res, url) {
     if (u.blocked && !isAdmin(u)) bad(BLOCKED_MSG, 403, 'blocked');
     store.touchLogin(u.id);
     return send(res, 200, { token: store.createSession(u.id, SESSION_DAYS), user: publicUser(store.findById(u.id)), data: snapshot(u.id) });
+  }
+
+  if (route === 'POST /api/ask') {
+    const u = authed(); throttle(ip);
+    const b = await readJson(req), q = String(b.question || '').trim().slice(0, 500), who = String(b.name || u.name || 'CareMate user').trim().slice(0, 80), focus = String(b.focus || 'general wellness').slice(0, 60);
+    if (q.length < 5) bad('Please type your question first.');
+    try { await sendAskEmail(u, who, focus, q); } catch (e) { bad('We could not send your message right now. Please try again in a few minutes.', 502); }
+    return send(res, 200, { ok: true });
   }
 
   if (route === 'POST /api/forgot') {

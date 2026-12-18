@@ -15,6 +15,39 @@
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, status: r.status, data: d }; }); })
       .catch(function () { return { ok: false, offline: true, data: {} }; });
   }
+  function ready() { return Promise.race([navigator.serviceWorker.ready, new Promise(function (_, no) { setTimeout(function () { no(new Error('sw')); }, 10000); })]); }
+  function who() { try { var u = JSON.parse(localStorage.getItem('careMateUser') || 'null'); return u && (u.email || u.phone) ? u : null; } catch (e) { return null; } }
+
+  /* The server forgot this device's sign-in (it restarted). Ask for the password once, reconnect, keep all local data. */
+  function reconnect() {
+    return new Promise(function (done) {
+      var u = who(), ov = document.createElement('div'); ov.className = 'cm-rcn';
+      ov.innerHTML = '<form class="cm-rcn-box" autocomplete="on"><b>Reconnect to turn on notifications</b>' +
+        '<p>For your safety CareMate asks for your password once to reconnect this device. Your data stays as it is.</p>' +
+        '<input type="password" name="pw" placeholder="Your password" autocomplete="current-password" required minlength="6">' +
+        '<small class="cm-rcn-err" role="alert"></small><div class="cm-rcn-btns"><button type="button" class="cm-pb ghost" data-x="1">Not now</button><button type="submit" class="cm-pb">Reconnect</button></div></form>';
+      document.body.appendChild(ov);
+      var f = ov.querySelector('form'), err = ov.querySelector('.cm-rcn-err'), go = f.querySelector('[type=submit]'), inp = f.pw;
+      function close(ok) { ov.remove(); done(ok); }
+      f.querySelector('[data-x]').onclick = function () { close(false); };
+      ov.addEventListener('click', function (e) { if (e.target === ov) close(false); });
+      setTimeout(function () { inp.focus(); }, 50);
+      f.onsubmit = function (e) {
+        e.preventDefault(); err.textContent = ''; go.disabled = true; go.textContent = 'Connecting...';
+        var id = u.email ? { email: u.email } : { phone: u.phone }, pw = inp.value;
+        fetch(BASE + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ password: pw }, id)) })
+          .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, status: r.status, d: d }; }); })
+          .then(function (r) {
+            if (r.ok && r.d.token) { localStorage.setItem('careMateToken', r.d.token); if (window.CareMateAPI) CareMateAPI.refresh(); return true; }
+            if (r.status === 401 && window.CareMateAPI && pw.length >= 6)       // the server was reset and lost the account: create it again and keep this device's data
+              return CareMateAPI.auth('register', Object.assign({ name: u.name || 'CareMate user', password: pw }, id)).then(function (a) { if (a && a.ok) return true; err.textContent = 'That password is not correct.'; return false; });
+            err.textContent = r.d && r.d.error ? r.d.error : 'Could not connect. Check your internet and try again.'; return false;
+          }).catch(function () { err.textContent = 'Could not connect. Check your internet and try again.'; return false; })
+          .then(function (ok) { if (ok) close(true); else { go.disabled = false; go.textContent = 'Reconnect'; } });
+      };
+    });
+  }
+
   function keyBytes(b64) { var p = '='.repeat((4 - b64.length % 4) % 4), s = atob((b64 + p).replace(/-/g, '+').replace(/_/g, '/')), o = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) o[i] = s.charCodeAt(i); return o; }
   function sameKey(sub, bytes) { try { var a = new Uint8Array(sub.options.applicationServerKey); if (a.length !== bytes.length) return false; for (var i = 0; i < a.length; i++) if (a[i] !== bytes[i]) return false; return true; } catch (e) { return false; } }
 
@@ -28,7 +61,7 @@
 
   /* register this device with the server (safe to call again and again) */
   function subscribe() {
-    return navigator.serviceWorker.ready.then(function (reg) {
+    return ready().then(function (reg) {
       return call('GET', '/api/push/key').then(function (k) {
         if (!k.ok || !k.data.key) throw new Error(k.offline ? 'offline' : 'server');
         var bytes = keyBytes(k.data.key);
@@ -44,7 +77,8 @@
   function enable(silent) {
     if (busy) return Promise.resolve();
     var s = status(); if (s === 'unsupported' || s === 'ios-install' || s === 'blocked') { draw(); return Promise.resolve(); }
-    if (!tok()) { msg = 'Your sign-in on this device has ended. Tap Log out, then log in once more, and this turns on by itself.'; draw(); return Promise.resolve(); }
+    if (!tok()) { if (!who()) { msg = 'Please log in to turn this on.'; draw(); return Promise.resolve(); }
+      return reconnect().then(function (ok) { if (ok) return enable(silent); msg = 'Not turned on yet. Enter your password to connect this device.'; draw(); }); }
     try { localStorage.removeItem(OFF); } catch (e) {}
     busy = true; msg = ''; draw();
     var ask = Notification.permission === 'granted' ? Promise.resolve('granted') : Promise.resolve(Notification.requestPermission());

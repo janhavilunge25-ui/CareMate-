@@ -952,12 +952,9 @@ const CareMatePlan = (function () {
         <textarea class="cm-ask-text" rows="3" maxlength="500" aria-label="Your question"
           placeholder="Type your question for the dietitian"></textarea>
         <div class="cm-ask-actions">
-          ${DIETITIAN.whatsapp ? `<button type="button" class="cm-btn small cm-chan" data-ch="wa"><i class="fa-brands fa-whatsapp"></i> WhatsApp</button>` : ''}
-          ${DIETITIAN.email    ? `<button type="button" class="cm-btn small cm-chan" data-ch="mail"><i class="fa-solid fa-envelope"></i> Email</button>` : ''}
-          ${DIETITIAN.phone    ? `<button type="button" class="cm-btn small cm-chan" data-ch="call"><i class="fa-solid fa-phone"></i> Call</button>` : ''}
-          ${has ? '' : `<button type="button" class="cm-btn small cm-chan" data-ch="page"><i class="fa-solid fa-paper-plane"></i> Send question</button>`}
+          <button type="button" class="cm-btn cm-chan cm-ask-send" data-ch="send"><i class="fa-solid fa-paper-plane"></i> Send message</button>
         </div>
-        <small class="cm-ask-note">We include your name and focus area (${esc(cond)}) so she can help you better.</small>
+        <small class="cm-ask-note">Your message goes to the dietitian by email, with your name and focus area (${esc(cond)}). She will reply to you.</small>
       </div>`;
   }
 
@@ -967,14 +964,16 @@ const CareMatePlan = (function () {
     const message = t => 'Hello ' + DIETITIAN.name + ', this is ' + who + ' from CareMate.\nFocus area: ' + cond + '\n\n' + t;
     document.querySelectorAll('.cm-ask').forEach(box => {
       const ta = box.querySelector('.cm-ask-text');
-      box.querySelectorAll('.cm-chan').forEach(btn => btn.addEventListener('click', () => {
-        const ch = btn.dataset.ch;
-        if (ch === 'call') { window.location.href = 'tel:' + DIETITIAN.phone.replace(/[^\d+]/g, ''); return; }
+      box.querySelectorAll('.cm-chan').forEach(btn => btn.addEventListener('click', async () => {
         const t = ta.value.trim();
         if (t.length < 5) { say('Please type your question first.'); ta.focus(); return; }
-        if (ch === 'wa')   window.open('https://wa.me/' + DIETITIAN.whatsapp.replace(/\D/g, '') + '?text=' + encodeURIComponent(message(t)), '_blank', 'noopener');
-        if (ch === 'mail') window.location.href = 'mailto:' + DIETITIAN.email + '?subject=' + encodeURIComponent('Question from CareMate') + '&body=' + encodeURIComponent(message(t));
-        if (ch === 'page') { say('Opening the Contact page so you can send your question.'); setTimeout(() => { window.location.href = 'index.html#contact'; }, 1200); }
+        const API = window.CareMateAPI, label = btn.innerHTML;
+        if (!API || !API.loggedIn()) { say('Please log in again to send your message.'); return; }
+        btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Sending...';
+        const r = await API.request('POST', '/api/ask', { question: t, focus: cond, name: who });
+        btn.disabled = false; btn.innerHTML = label;
+        if (r.ok) { ta.value = ''; say('Message sent to the dietitian. She will reply to you.'); }
+        else say(r.error || 'The message could not be sent. Please try again in a moment.');
       }));
     });
   }
@@ -1846,12 +1845,14 @@ const CareMatePlan = (function () {
     const a = medAns(), mine = reminders.filter(isMed).sort((x, y) => x.time.localeCompare(y.time));
     const cards = medForm.items.map((it, i) => `
       <div class="cm-medcard" data-i="${i}">
-        <div class="cm-medcard-h"><b>Tablet ${i + 1}</b><span class="cm-medpick" data-pick="${i}">${it.color ? esc(it.color) : 'Pick the colour'}</span></div>
-        <input type="text" class="cm-mname" data-i="${i}" maxlength="16" placeholder="Name, e.g. Iron (optional)" value="${esc(it.name)}" aria-label="Name of tablet ${i + 1}">
+        <div class="cm-medcard-h"><span class="cm-mnum">${i + 1}</span><b>Tablet ${i + 1}</b><span class="cm-medpick" data-pick="${i}">${it.color ? esc(it.color) : 'Pick the colour'}</span></div>
+        <label class="cm-mlab">Medicine name <small>(optional)</small></label>
+        <input type="text" class="cm-mname" data-i="${i}" maxlength="16" placeholder="e.g. Iron, Vitamin D" value="${esc(it.name)}" aria-label="Name of tablet ${i + 1}">
+        <label class="cm-mlab">Tablet colour</label>
         <div class="cm-swatches" role="group" aria-label="Colour of tablet ${i + 1}">
-          ${MED_COLORS.map(c => `<button type="button" class="cm-sw${it.color === c[0] ? ' on' : ''}${c[0] === 'White' ? ' wh' : ''}" data-i="${i}" data-c="${c[0]}" style="--c:${c[1]}" aria-label="${c[0]}" aria-pressed="${it.color === c[0]}"></button>`).join('')}
+          ${MED_COLORS.map(c => `<button type="button" class="cm-sw${it.color === c[0] ? ' on' : ''}${c[0] === 'White' ? ' wh' : ''}" data-i="${i}" data-c="${c[0]}" style="--c:${c[1]}" aria-label="${c[0]}" aria-pressed="${it.color === c[0]}"><i class="cm-swd"></i><em>${c[0]}</em></button>`).join('')}
         </div>
-        <label class="cm-medtime">Time to take it <input type="time" class="cm-mtime" data-i="${i}" value="${esc(it.time)}" required></label>
+        <label class="cm-medtime"><span><i class="fa-regular fa-clock"></i> Time to take it</span> <input type="time" class="cm-mtime" data-i="${i}" value="${esc(it.time)}" required></label>
       </div>`).join('');
     box.innerHTML = `
       <div class="cm-rc-h"><span class="cm-rc-ico"><i class="fa-solid fa-pills"></i></span>
@@ -1862,7 +1863,7 @@ const CareMatePlan = (function () {
       </div>
       ${a === 'yes' ? `
       <form class="cm-medf" id="cmMedForm" autocomplete="off">
-        <div class="cm-count"><span>How many tablets do you take in a day?</span>
+        <div class="cm-count"><span><b>Tablets per day</b><small>How many times do you take medicine in a day?</small></span>
           <div class="cm-step"><button type="button" id="cmMedMinus" aria-label="Fewer tablets">&minus;</button><b id="cmMedN">${medForm.n}</b><button type="button" id="cmMedPlus" aria-label="More tablets">+</button></div></div>
         ${cards}
         <p class="cm-medhint"><i class="fa-solid fa-circle-info"></i> Forgot which tablet is which? Tell us its colour and we will say “take your pink tablet” at that time.</p>

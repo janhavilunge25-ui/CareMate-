@@ -704,6 +704,51 @@ body.hp-profile .form-card .pf-note{margin:14px 4px 0!important;font-size:.74em;
 body.hp-profile main.form-page{flex-direction:column;align-items:center}
 body.hp-profile main.form-page>.pf-backrow{width:min(100%,680px);box-sizing:border-box}
 @media(max-width:700px){body.hp-profile main.form-page{align-items:stretch}}
-body.hp-profile .form-card button[type=submit].btn{
 /* Back button: left side of the page */
 body.hp-profile main.form-page>.pf-backrow{align-self:flex-start;width:100%;max-width:none;padding-left:max(14px,3vw)}
+
+/* ===== Medicine reminder: clean, professional form ===== */
+.cm-medf .cm-count{background:#f6effc;border:1px solid #e3d3f2;border-radius:16px;padding:12px 14px;margin:14px 0 14px;align-items:center}
+.cm-medf .cm-count span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.cm-medf .cm-count span b{font-size:1em;color:#3d1d5c}
+.cm-medf .cm-count span small{font-weight:500;font-size:.78em;color:#5a6b7a;line-height:1.35}
+.cm-medf .cm-step{gap:10px}
+.cm-medf .cm-step button{width:40px;height:40px;border-radius:12px;border:1px solid #cdb8e6;background:#fff;box-shadow:0 2px 6px rgba(95,47,140,.12)}
+.cm-medf .cm-step b{min-width:28px;font-size:1.25em;color:#3d1d5c}
+.cm-medf .cm-medcard{padding:14px;border-radius:18px;border:1px solid #e3d3f2;box-shadow:0 4px 14px rgba(95,47,140,.06);margin-bottom:12px}
+.cm-medf .cm-medcard-h{display:flex;align-items:center;gap:10px;margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid #f0e6f8}
+.cm-medf .cm-medcard-h b{flex:1;font-size:1em}
+.cm-mnum{width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,#7b3fb0,#5f2f8c);color:#fff;display:grid;place-items:center;font-size:.8em;font-weight:700;flex:none}
+.cm-mlab{display:block;margin:8px 0 6px;font-size:.74em;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#5f2f8c}
+.cm-mlab small{text-transform:none;letter-spacing:0;font-weight:500;color:#7a8a96}
+.cm-medf .cm-medcard .cm-mname{margin:0;padding:12px 14px;font-size:.95em;background:#faf7fd;border:1px solid #e3d3f2}
+.cm-medf .cm-medcard .cm-mname:focus{outline:2px solid #b78ee0;outline-offset:1px;background:#fff}
+.cm-medf .cm-swatches{display:grid;grid-template-columns:repeat(5,1fr);gap:8px 4px;margin:0 0 4px}
+.cm-medf .cm-sw{width:auto;height:auto;border:0;background:transparent;border-radius:12px;padding:6px 0 4px;display:flex;flex-direction:column;align-items:center;gap:4px;outline:0;position:static}
+.cm-medf .cm-sw::after{display:none!important}
+.cm-medf .cm-swd{width:30px;height:30px;border-radius:50%;background:var(--c);border:2px solid rgba(3,23,22,.16);box-shadow:inset 0 -4px 6px rgba(0,0,0,.12),0 2px 4px rgba(0,0,0,.1);position:relative;transition:transform .15s}
+.cm-medf .cm-sw.wh .cm-swd{border-color:#b3c0c2}
+.cm-medf .cm-sw em{font-style:normal;font-size:.66em;font-weight:600;color:#5a6b7a}
+.cm-medf .cm-sw.on{background:#f1e8fa;outline:0}
+.cm-medf .cm-sw.on em{color:#5f2f8c}
+.cm-medf .cm-sw.on .cm-swd{transform:scale(1.12);box-shadow:0 0 0 2px #fff,0 0 0 4px #7b3fb0}
+.cm-medf .cm-sw.on .cm-swd::after{content:"\2713";position:absolute;inset:0;display:grid;place-items:center;font:700 14px sans-serif;color:#fff;text-shadow:0 0 3px rgba(0,0,0,.6)}
+.cm-medf .cm-sw.wh.on .cm-swd::after,.cm-medf .cm-sw[data-c="Yellow"].on .cm-swd::after{color:#4a3a00;text-shadow:none}
+.cm-medf .cm-medtime{margin-top:12px;padding:10px 12px;background:#faf7fd;border:1px solid #e3d3f2;border-radius:14px;font-size:.88em}
+.cm-medf .cm-medtime span{display:flex;align-items:center;gap:8px;color:#3d1d5c}
+.cm-medf .cm-medtime i{color:#7b3fb0}
+.cm-medf .cm-medtime input{background:#fff;border:1px solid #d9c6ee;min-width:120px;text-align:center}
+
+/* Ask the dietitian: one clear button */
+.cm-ask .cm-ask-actions{display:block;margin-top:10px}
+.cm-ask .cm-ask-send{width:100%;justify-content:center;gap:8px;min-height:46px;font-weight:600;border-radius:14px;display:flex;align-items:center}
+.cm-ask .cm-ask-send:disabled{opacity:.7}
+
+/* reconnect dialog (notifications) */
+.cm-rcn{position:fixed;inset:0;z-index:100000;background:rgba(3,23,22,.55);display:grid;place-items:center;padding:16px}
+.cm-rcn-box{background:#fff;border-radius:20px;padding:20px;width:min(100%,380px);box-shadow:0 20px 50px rgba(0,0,0,.3);display:flex;flex-direction:column;gap:10px}
+.cm-rcn-box b{font-size:1.05em;color:#031716}.cm-rcn-box p{margin:0;font-size:.86em;color:#3b6577;line-height:1.5}
+.cm-rcn-box input{font:500 1em Poppins,system-ui,sans-serif;padding:12px 14px;border:1px solid #cfe3e4;border-radius:12px}
+.cm-rcn-err{color:#b3261e;min-height:1em;font-size:.82em}
+.cm-rcn-btns{display:flex;gap:8px;justify-content:flex-end}
+.cm-rcn-btns .cm-pb{width:auto;padding:0 18px;min-height:42px}

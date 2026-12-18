@@ -40,7 +40,7 @@
 
   /* App-style bottom bar: Home, Plan, +, Care, Profile */
   const nav = document.createElement('nav'); nav.className = 'bn'; nav.setAttribute('aria-label', 'Quick menu');
-  nav.innerHTML = '<a href="index.html" data-home><i class="fa-solid fa-house"></i>Home</a><button type="button" data-a="plan"><i class="fa-solid fa-chart-pie"></i>Plan</button><button type="button" class="plus" data-a="plus" aria-label="Quick actions"><i class="fa-solid fa-plus"></i></button><button type="button" data-a="care"><i class="fa-solid fa-user-doctor"></i>Care</button><button type="button" data-a="shop"><i class="fa-solid fa-basket-shopping"></i>Shopping</button>';
+  nav.innerHTML = '<a href="index.html" data-home><i class="fa-solid fa-house"></i>Home</a><button type="button" data-a="plan"><i class="fa-solid fa-chart-pie"></i>Plan</button><button type="button" class="plus" data-a="plus" aria-label="Quick actions"><i class="fa-solid fa-plus"></i></button><button type="button" data-a="sub"><i class="fa-solid fa-crown"></i>Subscription</button><button type="button" data-a="shop"><i class="fa-solid fa-basket-shopping"></i>Shopping</button>';
   const pop = document.createElement('div'); pop.className = 'bn-pop'; pop.hidden = true;
   pop.innerHTML = '<button type="button" data-p="water"><i class="fa-solid fa-droplet"></i> Add a glass of water</button><button type="button" data-p="protein"><i class="fa-solid fa-egg"></i> Protein guide</button><button type="button" data-p="portion"><i class="fa-solid fa-scale-balanced"></i> Portion guide</button>';
   document.body.append(nav, pop);
@@ -86,7 +86,7 @@
   nav.addEventListener('click', ev => { const b = ev.target.closest('[data-a]'); if (!b) return; pop.hidden = b.dataset.a === 'plus' ? !pop.hidden : true;
     const a = b.dataset.a;
     if (a === 'plan') { if (planOpen()) window.scrollTo({ top: 0, behavior: 'smooth' }); else { const sp = savedPlanProfile(); if (sp) CareMatePlan.show(sp); else document.querySelector('#profileForm button[type=submit]').click(); } }
-    if (a === 'care') openSheet('Care', careSheet);
+    if (a === 'sub') { if (window.CareMateSub) CareMateSub.open(); else window.alert('Subscription is not available right now.'); }
     if (a === 'shop') openSheet('Weekly shopping list', box => window.cmShopping ? cmShopping.render(box) : (box.textContent = 'Shopping list is not available.')); });
   pop.addEventListener('click', ev => { const b = ev.target.closest('[data-p]'); if (!b) return; pop.hidden = true;
     if (b.dataset.p === 'water') addWater();
