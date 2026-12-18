@@ -41,6 +41,7 @@
   /* App-style bottom bar: Home, Plan, +, Care, Profile */
   const nav = document.createElement('nav'); nav.className = 'bn'; nav.setAttribute('aria-label', 'Quick menu');
   nav.innerHTML = '<a href="index.html" data-home><i class="fa-solid fa-house"></i>Home</a><button type="button" data-a="plan"><i class="fa-solid fa-chart-pie"></i>Plan</button><button type="button" class="plus" data-a="plus" aria-label="Quick actions"><i class="fa-solid fa-plus"></i></button><button type="button" data-a="sub"><i class="fa-solid fa-crown"></i>Subscription</button><button type="button" data-a="shop"><i class="fa-solid fa-basket-shopping"></i>Shopping</button>';
+  setTimeout(function () { if (window.cmSubPaint) window.cmSubPaint(); }, 0);
   const pop = document.createElement('div'); pop.className = 'bn-pop'; pop.hidden = true;
   pop.innerHTML = '<button type="button" data-p="water"><i class="fa-solid fa-droplet"></i> Add a glass of water</button><button type="button" data-p="protein"><i class="fa-solid fa-egg"></i> Protein guide</button><button type="button" data-p="portion"><i class="fa-solid fa-scale-balanced"></i> Portion guide</button>';
   document.body.append(nav, pop);

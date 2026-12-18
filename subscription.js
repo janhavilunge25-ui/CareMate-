@@ -20,8 +20,18 @@
   }
 
   /* small pill, bottom-left */
+  /* the Subscription button in the bottom bar carries the trial / premium days */
+  var lastSt = null;
+  window.cmSubPaint = function () {
+    var b = document.querySelector('[data-a="sub"]'); if (!b) return false;
+    var o = b.querySelector('.bn-badge'); if (o) o.remove();
+    var st = lastSt; if (!st || st.state === 'admin') return true;
+    var t = st.state === 'expired' ? 'Subscribe' : st.state === 'trial' ? 'Free trial · ' + st.daysLeft + 'd left' : 'Premium · ' + st.daysLeft + 'd';
+    var s = document.createElement('small'); s.className = 'bn-badge' + (st.state === 'expired' || (st.state === 'trial' && st.daysLeft <= 1) ? ' warn' : ''); s.textContent = t; b.appendChild(s); return true;
+  };
   function pill(st) {
-    var p = $('subPill'); if (p) p.remove();
+    lastSt = st; var p = $('subPill'); if (p) p.remove();
+    if (window.cmSubPaint() ) { if (st && st.state === 'expired') return; return; }
     if (!st || st.state === 'admin' || st.state === 'expired') return;
     var days = st.daysLeft + (st.daysLeft === 1 ? ' day' : ' days');
     p = el('button', 'sub-pill' + (st.state === 'trial' && st.daysLeft <= 1 ? ' warn' : ''),
@@ -74,6 +84,11 @@
     if (!locked) { var x = el('button', 'sub-x', '&times;'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.onclick = function () { ov.hidden = true; }; c.appendChild(x); }
     c.appendChild(el('h2', '', head)); c.appendChild(el('p', 'sub-lead', lead));
 
+    if (st.state === 'trial' && !locked) {
+      var tb = el('button', 'sub-trial', '<i class="fa-solid fa-gift"></i> Continue my free trial <small>' + st.daysLeft + ' day' + (st.daysLeft === 1 ? '' : 's') + ' left</small>');
+      tb.type = 'button'; tb.onclick = function () { ov.hidden = true; }; c.appendChild(tb);
+    }
+
     if (pending) c.appendChild(el('div', 'sub-pend', '<b>Payment received for review.</b> We are checking reference ' + pending.reference.replace(/[<>&"]/g, '') + '. Your plan will be switched on shortly (usually within a few hours).'));
 
     var grid = el('div', 'sub-plans'); c.appendChild(grid);
@@ -87,11 +102,14 @@
     var qr = el('div', 'sub-qr', 'Payment scanner<br>will appear here'); pay.appendChild(qr);
     var probe = new Image(); probe.alt = 'Scan to pay'; probe.onload = function () { qr.innerHTML = ''; qr.style.border = '0'; qr.appendChild(probe); }; probe.src = 'payment-qr.png';
     var steps = el('div', ''); pay.appendChild(steps);
-    var amount = el('b', '', ''); function upd() { amount.textContent = '₹' + plans[chosen].price; } upd();
+    var amount = el('b', '', ''), upi = null;
+    function upd() { amount.textContent = '₹' + plans[chosen].price; if (upi) upi.href = 'upi://pay?pa=' + encodeURIComponent(info.pay.upiId) + '&pn=' + encodeURIComponent(info.pay.payee || 'CareMate') + '&am=' + plans[chosen].price + '&cu=INR&tn=' + encodeURIComponent('CareMate ' + plans[chosen].label); }
     var ol = el('ol', 'sub-steps', '<li>Scan the code with any UPI app</li><li>Pay <span id="subAmt"></span></li><li>Type the payment reference (UTR) below</li>'); steps.appendChild(ol);
     ol.querySelector('#subAmt').replaceWith(amount);
     if (info.pay && info.pay.upiId) steps.appendChild(el('div', 'sub-upi', '').appendChild(document.createTextNode('UPI ID: ' + info.pay.upiId)).parentNode);
 
+    if (info.pay && info.pay.upiId) { upi = el('a', 'sub-upi-btn', '<i class="fa-solid fa-mobile-screen-button"></i> Pay with my UPI app'); steps.appendChild(upi); }
+    upd();
     c.appendChild(el('label', '', 'Payment reference (UTR / transaction ID)'));
     var inp = el('input'); inp.id = 'subRef'; inp.maxLength = 30; inp.autocomplete = 'off'; inp.placeholder = 'e.g. 412345678901'; inp.disabled = !!pending; c.appendChild(inp);
     var go = el('button', 'sub-go', pending ? 'Waiting for approval' : 'I have paid'); go.type = 'button'; go.disabled = !!pending; c.appendChild(go);

@@ -752,3 +752,13 @@ body.hp-profile main.form-page>.pf-backrow{align-self:flex-start;width:100%;max-
 .cm-rcn-err{color:#b3261e;min-height:1em;font-size:.82em}
 .cm-rcn-btns{display:flex;gap:8px;justify-content:flex-end}
 .cm-rcn-btns .cm-pb{width:auto;padding:0 18px;min-height:42px}
+
+/* Subscription button shows the trial days */
+.bn [data-a="sub"]{position:relative}
+.bn-badge{display:block;margin-top:2px;padding:1px 7px;border-radius:99px;background:#e4f6ee;color:#0a7075;font-size:.62em;font-weight:700;line-height:1.5;white-space:nowrap}
+.bn-badge.warn{background:#fde8e6;color:#b3261e}
+.sub-upi-btn{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:10px;min-height:44px;border-radius:12px;background:#0a7075;color:#fff;font-weight:600;text-decoration:none}
+
+.sub-trial{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:0 0 14px;padding:12px;border:0;border-radius:14px;background:linear-gradient(135deg,#0a7075,#0c969c);color:#fff;font:600 1em Poppins,system-ui,sans-serif;cursor:pointer}
+.sub-trial small{background:rgba(255,255,255,.22);padding:2px 9px;border-radius:99px;font-size:.78em;font-weight:600}
+.sub-qr img{display:block;width:100%;max-width:260px;height:auto;margin:0 auto;border-radius:12px}

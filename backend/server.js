@@ -384,7 +384,7 @@ async function api(req, res, url) {
 
   if (route === 'GET /api/me') return send(res, 200, { user: publicUser(user) });
   if (route === 'GET /api/subscription') return send(res, 200, { access: access(user), plans: PLANS, trialDays: TRIAL_DAYS, payments: store.userPayments(uid),
-    pay: { upiId: process.env.UPI_ID || '', payee: process.env.UPI_NAME || 'CareMate' } });
+    pay: { upiId: process.env.UPI_ID || '9561101480@ybl', payee: process.env.UPI_NAME || 'CareMate' } });
   if (route === 'POST /api/subscription/claim') {
     throttle(ip);
     const b = await readJson(req), plan = PLANS[b.plan], ref = String(b.reference || '').trim();
