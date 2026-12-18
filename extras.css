@@ -651,19 +651,17 @@ body.hp-profile main.form-page:has(>.form-card:not([hidden])) .pf-backrow{paddin
 
 /* ===== Health profile page: clean, professional layout ===== */
 body.hp-profile .form-card{--pf-line:#dbe8ea}
-body.hp-profile .form-card .pf-hero{background:linear-gradient(120deg,#05403f,#0a7075 70%,#0c969c)!important;animation:none!important;padding:20px 18px 22px!important;display:flex;flex-direction:row!important;align-items:center;gap:14px}
-body.hp-profile .form-card .pf-hero::before,body.hp-profile .form-card .pf-hero::after{display:none}
-body.hp-profile .form-card .pf-ecg{display:none}
-body.hp-profile .form-card .pf-badge{width:46px;height:46px;border-radius:14px;font-size:18px;animation:none!important;flex:none}
-body.hp-profile .form-card .pf-badge .rip{display:none}
+body.hp-profile .form-card .pf-hero{background:linear-gradient(120deg,#05403f,#0a7075 70%,#0c969c)!important;padding:20px 18px 22px!important;display:flex;flex-direction:row!important;align-items:center;gap:14px}
+body.hp-profile .form-card .pf-ecg{opacity:.55;right:8px;bottom:4px}
+body.hp-profile .form-card .pf-badge{width:46px;height:46px;border-radius:14px;font-size:18px;flex:none}
 body.hp-profile .form-card .pf-hero h1{font-size:1.28em!important;line-height:1.25;margin:0 0 4px!important;text-shadow:none}
 body.hp-profile .form-card .pf-hero .form-intro{font-size:.84em;line-height:1.5;margin:0;opacity:.92}
 body.hp-profile .form-card .pf-trust{display:flex;flex-wrap:wrap;gap:6px 14px;padding:12px 16px 0!important;margin:0!important}
 body.hp-profile .form-card .pf-trust li{background:none!important;padding:0!important;font-size:.76em;color:#3b6577!important;border-radius:0;transform:none!important;font-weight:500}
 body.hp-profile .form-card .pf-trust li i{color:#0a7075;margin-right:5px}
-body.hp-profile .form-card .pf-motive{display:none}
+body.hp-profile .form-card .pf-motive{margin:10px 14px 0!important}
 body.hp-profile .form-card .pf-live{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 14px 4px!important}
-body.hp-profile .form-card .pf-tile{padding:10px 6px!important;border-radius:14px;animation:none!important;box-shadow:none;border:1px solid var(--pf-line);background:#fff;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;text-align:center}
+body.hp-profile .form-card .pf-tile{padding:10px 6px!important;border-radius:14px;box-shadow:none;border:1px solid var(--pf-line);background:#fff;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;text-align:center}
 body.hp-profile .form-card .pf-tile:hover{transform:none;box-shadow:none}
 body.hp-profile .form-card .pf-tile span{font-size:.72em;line-height:1.25}
 body.hp-profile .form-card .pf-tile small{font-size:.66em;line-height:1.25}
@@ -673,7 +671,7 @@ body.hp-profile .form-card .pf-bmi b{font-size:1.1em}
 
 body.hp-profile .form-card form{padding:10px 12px 0!important;counter-reset:pfs}
 .pf-sec{counter-increment:pfs;margin:0 0 14px;padding:16px 14px 6px;background:#fff;border:1px solid var(--pf-line,#dbe8ea);border-radius:18px;box-shadow:0 3px 12px rgba(3,47,48,.05)}
-.pf-sec .pf-group{display:grid!important;grid-template-columns:34px 1fr;grid-template-areas:"n t" "n s";column-gap:12px;align-items:center;border:0!important;margin:0 0 16px!important;padding:0!important;font-size:1em;animation:none!important}
+.pf-sec .pf-group{display:grid!important;grid-template-columns:34px 1fr;grid-template-areas:"n t" "n s";column-gap:12px;align-items:center;border:0!important;margin:0 0 16px!important;padding:0!important;font-size:1em}
 .pf-sec .pf-group::after{display:none!important}
 .pf-sec .pf-group span{grid-area:n;width:34px!important;height:34px!important;border-radius:11px!important;background:#e3f2f2!important;color:#0a7075!important;display:grid!important;place-items:center;font-size:.95em}
 .pf-sec .pf-group b{grid-area:t;font-size:1.02em;color:#031716;line-height:1.2}
@@ -706,8 +704,6 @@ body.hp-profile .form-card .pf-note{margin:14px 4px 0!important;font-size:.74em;
 body.hp-profile main.form-page{flex-direction:column;align-items:center}
 body.hp-profile main.form-page>.pf-backrow{width:min(100%,680px);box-sizing:border-box}
 @media(max-width:700px){body.hp-profile main.form-page{align-items:stretch}}
-body.hp-profile .form-card button[type=submit].btn{background:linear-gradient(135deg,#0a7075,#0c969c)!important;animation:none!important}
-body.hp-profile .form-card button[type=submit].btn::before,body.hp-profile .form-card button[type=submit].btn::after{display:none!important}
-
+body.hp-profile .form-card button[type=submit].btn{
 /* Back button: left side of the page */
 body.hp-profile main.form-page>.pf-backrow{align-self:flex-start;width:100%;max-width:none;padding-left:max(14px,3vw)}

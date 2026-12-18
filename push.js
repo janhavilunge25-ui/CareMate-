@@ -44,7 +44,7 @@
   function enable(silent) {
     if (busy) return Promise.resolve();
     var s = status(); if (s === 'unsupported' || s === 'ios-install' || s === 'blocked') { draw(); return Promise.resolve(); }
-    if (!tok()) { msg = 'Please log in to turn this on.'; draw(); return Promise.resolve(); }
+    if (!tok()) { msg = 'Your sign-in on this device has ended. Tap Log out, then log in once more, and this turns on by itself.'; draw(); return Promise.resolve(); }
     try { localStorage.removeItem(OFF); } catch (e) {}
     busy = true; msg = ''; draw();
     var ask = Notification.permission === 'granted' ? Promise.resolve('granted') : Promise.resolve(Notification.requestPermission());

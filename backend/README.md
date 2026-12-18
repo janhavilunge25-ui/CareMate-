@@ -63,3 +63,8 @@ CareMate sends **Web Push** notifications from the server, so a reminder rings e
 - The server checks every 20 seconds which reminders are due, in each person's own time zone, and sends the push.
 - **The server must be awake at reminder time.** Render's free plan puts the service to sleep after about 15 minutes without visitors. Use a paid always-on instance, or ping `/api/health` every 5 minutes (for example with UptimeRobot) so it stays awake.
 - Keys are created automatically on first start and kept in the database. To keep them fixed, set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and optionally `VAPID_SUBJECT` (`mailto:you@example.com`).
+
+## Keep logins and closed-app reminders after a restart (Render)
+On Render's free plan the disk is erased on every restart or redeploy, which also erases logins and saved reminder devices.
+Add a **Persistent Disk** (mount path e.g. `/var/data`) and set the environment variable `DB_PATH=/var/data/caremate.db`.
+If you cannot add a disk, users only need to log out and log in once after a restart to turn background reminders on again.
