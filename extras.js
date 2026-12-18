@@ -128,7 +128,7 @@
     '<small class="st-note">Log out clears this device only. Your data stays safe and returns when you log in again. Delete all my data erases it permanently.</small>' +
     '<button type="button" class="danger" data-g="wipe">Delete all my data</button><button type="button" class="ghost" data-g="x">Close</button></div>';
   document.body.appendChild(sp);
-  const on = k => k === 'quote' ? S.quote !== false : k === 'notify' ? S.notify !== false : k === 'bg' ? !!(window.cmPushStatus && window.cmPushStatus() === 'on') : !!S[k];
+  const on = k => k === 'quote' ? S.quote !== false : k === 'notify' ? S.notify !== false : k === 'bg' ? !!(window.cmPushWanted && window.cmPushWanted()) : !!S[k];
   const getU = () => { try { return JSON.parse(localStorage.getItem('careMateUser') || 'null') || {}; } catch (e) { return {}; } };
   const putU = u => { try { localStorage.setItem('careMateUser', JSON.stringify(u)); } catch (e) {} };
   const uid = () => getU().email || (getU().phone ? '+' + getU().phone : 'Not set');
@@ -152,12 +152,13 @@
     sp.querySelectorAll('.st-sw').forEach(b => b.setAttribute('aria-pressed', on(b.dataset.t)));
     const bg = sp.querySelector('#stBgMsg');
     if (bg) { const st = window.cmPushStatus ? window.cmPushStatus() : 'unsupported', m = window.cmPushMsg && window.cmPushMsg();
-      bg.textContent = m && (st === 'on' || st === 'off') ? m :
-        st === 'on' ? 'ON: reminders reach you whether CareMate is open or closed.' :
+      bg.textContent = m && st === 'on' ? m :
+        (st === 'on' || (st === 'off' && window.cmPushWanted())) ? 'ON: reminders reach you whether CareMate is open or closed.' :
         st === 'blocked' ? 'Notifications are blocked. Allow them for this site in your browser settings.' :
         st === 'ios-install' ? 'On iPhone: tap Share, then “Add to Home Screen”, open CareMate from there and switch this on.' :
         st === 'unsupported' ? 'This browser cannot notify when closed. Try Chrome on Android.' :
-        'OFF: reminders ring only while CareMate is open. Switch on to be reminded even when it is closed.'; }
+        'OFF'; }
+    if (bg && bg.textContent === 'OFF') bg.textContent = 'OFF: reminders ring only while CareMate is open. Switch on to be reminded even when it is closed.';
     const nm2 = sp.querySelector('#stNotifyMsg');
     if (nm2 && !nm2._keep) nm2.textContent = S.notify === false ? 'Reminders are OFF. Nothing will ring or pop up.' :
       !('Notification' in window) ? 'Reminders ON: they ring inside the app. This browser cannot show pop-up notifications.' :
@@ -233,7 +234,7 @@
         }
       }
       else if (k === 'bg') {
-        if (window.cmPushStatus && window.cmPushStatus() === 'on') { if (window.cmPushDisable) window.cmPushDisable(); }
+        if (window.cmPushWanted && window.cmPushWanted()) { if (window.cmPushDisable) window.cmPushDisable(); }
         else if (window.cmPushEnable) { S.notify = true; window.cmSave(); window.cmPushEnable(false); }
         paintSettings();
       }

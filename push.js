@@ -47,7 +47,7 @@
   function enable(silent) {
     if (busy) return Promise.resolve();
     var s = status(); if (s === 'unsupported' || s === 'ios-install' || s === 'blocked') { draw(); return Promise.resolve(); }
-    if (!tok()) { msg = 'Turning on... it switches on automatically after you log in again.'; draw(); return Promise.resolve(); }
+    if (!tok()) { msg = ''; draw(); return Promise.resolve(); }
     try { localStorage.removeItem(OFF); } catch (e) {}
     busy = true; msg = ''; draw();
     var ask = Notification.permission === 'granted' ? Promise.resolve('granted') : Promise.resolve(Notification.requestPermission());
@@ -97,6 +97,8 @@
 
   window.cmPushDraw = draw;
   window.cmPushStatus = status;
+  /* "wanted": the person has not switched it off and nothing prevents it. It shows as ON and finishes switching on by itself. */
+  window.cmPushWanted = function () { var s = status(); return s === 'on' || (s === 'off' && localStorage.getItem(OFF) !== '1'); };
   window.cmPushMsg = function () { return msg; };
   window.cmPushBusy = function () { return busy; };
   window.cmPushEnable = function (silent) { return enable(silent !== false); };

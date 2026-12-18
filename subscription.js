@@ -130,7 +130,11 @@
 
   async function load() { var r = await API().request('GET', '/api/subscription'); if (r.ok) { info = r.data; return true; } return false; }
   async function open(lock) {
-    if (!API() || !API().loggedIn()) return;
+    if (API() && !API().loggedIn()) {                       // the server forgot this device's sign-in: go to the login screen (local data is kept)
+      var t = $('cmToast'); if (t) { t.textContent = 'Opening login so your plans can load...'; t.classList.add('show'); }
+      setTimeout(function () { try { localStorage.removeItem('careMateUser'); } catch (e) {} location.replace('index.html'); }, 900); return;
+    }
+    if (!API()) return;
     build(); locked = !!lock || (info && info.access.state === 'expired');
     if (!info || lock !== false) await load();
     if (!info) return;
