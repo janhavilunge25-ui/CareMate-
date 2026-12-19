@@ -87,7 +87,7 @@
     var fired = false;
     var done = function (p) {
       if (fired) return; fired = true;
-      if (p === 'granted') { S.notify = true; window.cmSave(); cb(true, 'Reminder notifications are on.'); window.cmNotify('Reminders are on. This is a test.'); if (window.cmPushEnable) window.cmPushEnable(true); }
+      if (p === 'granted') { S.notify = true; window.cmSave(); cb(true, 'Reminder notifications are on.'); if (window.cmPushEnable) window.cmPushEnable(true); }
       else { cb(false, 'Notifications are blocked. Allow them for this site in your browser settings, then try again.'); }
     };
     if (Notification.permission === 'granted') return done('granted');

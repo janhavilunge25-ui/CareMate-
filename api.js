@@ -24,8 +24,20 @@
     careMateLog:       () => ['PUT', '/api/log',       { log: json('careMateLog', {}) }],
     careMateReminders: () => ['PUT', '/api/reminders', { reminders: json('careMateReminders', []) }],
     careMateWeek:      () => ['PUT', '/api/kv/week',   { value: get('careMateWeek') }],
-    careMateWater:     () => ['PUT', '/api/kv/water',  { value: get('careMateWater') || '' }]
+    careMateWater:     () => ['PUT', '/api/kv/water',  { value: get('careMateWater') || '' }],
+    careMateMedAsk:    () => ['PUT', '/api/kv/medask', { value: get('careMateMedAsk') || '' }],
+    careMateSettings:  () => ['PUT', '/api/kv/settings', { value: JSON.stringify(smallSettings()) }]
   };
+  /* settings without the big items (profile photo, own music), so they fit and the rest follows the person to every phone */
+  const smallSettings = () => { const s = Object.assign({}, json('careMateSettings', {})); delete s.dp; delete s.toneData; delete s.toneName; return s; };
+  /* "diet day done today" per week: careMateDoneOn_w3 -> /api/kv/doneon_w3 */
+  const DONE = /^careMateDoneOn_w\d{1,3}$/;
+  /* weekly ticks (diet checks, done days, meals, shopping) follow the person to every phone too:  careMateDone_w3 -> /api/kv/done_w3  */
+  const TICK = [['careMateChecks_', 'checks_'], ['careMateDone_w', 'done_w'], ['careMateMeals_w', 'meals_w'], ['careMateShop_w', 'shop_w']];
+  const TICK_RE = /^(careMateChecks_\d{4}-\d{2}-\d{2}|careMateDone_w\d{1,3}|careMateMeals_w\d{1,3}_d\d{1,2}|careMateShop_w\d{1,3})$/;
+  const tickKv = k => { const p = TICK.find(x => k.indexOf(x[0]) === 0); return p ? p[1] + k.slice(p[0].length) : null; };
+  const kvTick = k => { const p = TICK.find(x => k.indexOf(x[1]) === 0); if (!p) return null; const l = p[0] + k.slice(p[1].length); return TICK_RE.test(l) ? l : null; };
+  const syncer = k => SYNC[k] || (TICK_RE.test(k) ? () => ['PUT', '/api/kv/' + tickKv(k), { value: get(k) || '' }] : null) || (DONE.test(k) ? () => ['PUT', '/api/kv/doneon_' + k.slice(k.lastIndexOf('_') + 1), { value: get(k) || '' }] : null);
   const LOCAL_KEYS = Object.keys(SYNC);
 
   async function request(method, path, body) {
@@ -45,8 +57,8 @@
   const waiting = new Set();                                                 // keys changed but not yet sent (save timer still running)
   async function push(key) {
     waiting.delete(key);
-    if (!token() || !SYNC[key]) return;
-    const [m, p, b] = SYNC[key]();
+    if (!token() || !syncer(key)) return;
+    const [m, p, b] = syncer(key)();
     const r = await request(m, p, b);
     if (r.status === 401) { expire(); return; }
     if (r.ok) { const d = json(DIRTY, []).filter(k => k !== key); d.length ? set(DIRTY, JSON.stringify(d)) : del(DIRTY); }
@@ -54,7 +66,7 @@
   }
   Storage.prototype.setItem = function (k, v) {
     nativeSet.call(this, k, v);
-    if (this === localStorage && SYNC[k] && token()) { waiting.add(k); clearTimeout(timers[k]); timers[k] = setTimeout(() => push(k), 500); }
+    if (this === localStorage && syncer(k) && token()) { waiting.add(k); clearTimeout(timers[k]); timers[k] = setTimeout(() => push(k), 500); }
   };
   Storage.prototype.removeItem = function (k) {
     nativeDel.call(this, k);
@@ -78,7 +90,7 @@
   document.addEventListener('DOMContentLoaded', () => { let m = null; try { m = sessionStorage.getItem(MSG_KEY); sessionStorage.removeItem(MSG_KEY); } catch (e) {} notice(m); });
 
   /* ---------- session ---------- */
-  function clearLocal() { LOCAL_KEYS.forEach(del); del(DIRTY); }
+  function clearLocal() { LOCAL_KEYS.forEach(del); Object.keys(localStorage).filter(k => DONE.test(k) || TICK_RE.test(k)).forEach(del); del(DIRTY); }
   function endSession() {
     const t = token(); if (!t) return;
     /* Log out = remove this device's copy only. The data stays safe in the account and comes back at the next login.
@@ -104,6 +116,10 @@
     put('careMateReminders', d.reminders, Array.isArray(d.reminders));
     put('careMateWeek', d.kv && d.kv.week, !!(d.kv && d.kv.week));
     put('careMateWater', d.kv && d.kv.water, !!(d.kv && d.kv.water));
+    put('careMateMedAsk', d.kv && d.kv.medask, !!(d.kv && d.kv.medask));
+    if (d.kv && d.kv.settings) { try { const mine = json('careMateSettings', {}), srv = JSON.parse(d.kv.settings); set('careMateSettings', JSON.stringify(Object.assign({}, srv, { dp: mine.dp, toneData: mine.toneData, toneName: mine.toneName }))); } catch (e) {} }
+    Object.keys(d.kv || {}).forEach(k => { const l = kvTick(k); if (l) put(l, d.kv[k], true); });
+    Object.keys(d.kv || {}).forEach(k => { if (/^doneon_w\d{1,3}$/.test(k)) put('careMateDoneOn_' + k.slice(7), d.kv[k], true); });
   }
 
   /* kind: 'login' | 'register'. Returns { ok, hasPlan } | { error } | { offline } */
