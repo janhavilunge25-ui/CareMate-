@@ -1111,7 +1111,9 @@ const CareMatePlan = (function () {
   const POSE_GIF = { vriksha: 'yoga-vrikshasana.webp', tadasana: 'yoga-tadasana.webp', trikona: 'yoga-trikonasana.webp' };
 
   /* 3D animated GIFs (folder /animations). To add one: put the .gif there and add a line, e.g.  marj: 'yoga-cat-cow' */
-  const POSE_VID = { vriksha: 'yoga-tree', bhuj: 'yoga-cobra', bala: 'yoga-childs-pose', pawan: 'yoga-knees-chest', shava: 'yoga-relax', viparita: 'yoga-legs-up' };
+  const POSE_VID = { vriksha: 'yoga-tree', bhuj: 'yoga-cobra', bala: 'yoga-childs-pose', pawan: 'yoga-knees-chest', shava: 'yoga-relax', viparita: 'yoga-legs-up',
+    tadasana: 'yoga-mountain', surya: 'yoga-sun-salutation', trikona: 'yoga-triangle', utkata: 'yoga-chair', vira: 'yoga-warrior', vajra: 'yoga-thunderbolt',
+    sukha: 'meditation-easy-pose', baddha: 'yoga-butterfly', paschim: 'yoga-seated-forward-bend', ardha: 'yoga-spinal-twist', supta: 'yoga-reclined-twist', setu: 'yoga-bridge', marj: 'yoga-cat-cow' };
   const vidTag = (v, label, cls) => `<img class="${cls}" src="animations/${v}.gif" data-full="animations/${v}.gif" alt="${esc(label)}" loading="lazy" decoding="async">`;
 
   const poseCell = name => {
