@@ -544,6 +544,7 @@ const server = http.createServer(async (req, res) => {
 
 if (require.main === module) {
   server.listen(PORT, () => console.log(`CareMate running at http://localhost:${PORT}`));
+  require('./backup').start(store.rawDb);                                   // keeps the data when the host erases its disk
   push.start(uid => { const u = store.findById(uid); return !!u && !(u.blocked && !isAdmin(u)) && access(u).state !== 'expired'; });   // background reminders
 }
 module.exports = server;

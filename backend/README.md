@@ -64,7 +64,22 @@ CareMate sends **Web Push** notifications from the server, so a reminder rings e
 - **The server must be awake at reminder time.** Render's free plan puts the service to sleep after about 15 minutes without visitors. Use a paid always-on instance, or ping `/api/health` every 5 minutes (for example with UptimeRobot) so it stays awake.
 - Keys are created automatically on first start and kept in the database. To keep them fixed, set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and optionally `VAPID_SUBJECT` (`mailto:you@example.com`).
 
-## Keep logins and closed-app reminders after a restart (Render)
-On Render's free plan the disk is erased on every restart or redeploy, which also erases logins and saved reminder devices.
-Add a **Persistent Disk** (mount path e.g. `/var/data`) and set the environment variable `DB_PATH=/var/data/caremate.db`.
-If you cannot add a disk, users only need to log out and log in once after a restart to turn background reminders on again.
+## Keep all data after a restart (free Render plan) - IMPORTANT
+Render's free plan erases the disk every time the server sleeps or restarts. Without a fix, every user, login, subscription payment and
+reminder device disappears (the Admin page then shows almost nobody, and "log in again" appears). Pick ONE of these:
+
+**A. Free: automatic backup to a private GitHub repository (built in)**
+1. On github.com create a **private** repository, e.g. `caremate-data` (leave it empty, add a README so it has a branch).
+2. GitHub > Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate:
+   repository access = only `caremate-data`; permission **Contents: Read and write**. Copy the token.
+3. Render > your service > Environment, add:
+   - `BACKUP_GITHUB_REPO` = `yourname/caremate-data`
+   - `BACKUP_GITHUB_TOKEN` = the token
+4. Deploy. The log shows `backup: on`. From now on the database is saved within 15 seconds of every change and restored automatically at start.
+   The repository MUST stay private (it holds password hashes).
+
+**B. Paid: Persistent Disk** - mount at `/var/data` and set `DB_PATH=/var/data/caremate.db`.
+
+## Reminders when the app is closed
+The server sends them, so it must be awake. The free plan sleeps after 15 minutes without visits: create a free monitor at uptimerobot.com
+(HTTP, URL `https://YOUR-APP.onrender.com/api/health`, every 5 minutes). Free plans have enough hours to run one service all month.

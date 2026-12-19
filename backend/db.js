@@ -6,7 +6,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 
 const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'data', 'caremate.db');
-if (DB_PATH !== ':memory:') fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
+if (DB_PATH !== ':memory:') { require('./backup').restoreSync(DB_PATH); fs.mkdirSync(path.dirname(DB_PATH), { recursive: true }); }
 
 const db = new DatabaseSync(DB_PATH);
 db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;');   // secure_delete: deleted rows are overwritten, not just hidden
