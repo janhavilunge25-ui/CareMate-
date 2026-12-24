@@ -238,7 +238,7 @@ async function sendResetEmail(user, code) {
 
 /* "Ask our dietitian": the question is emailed to her (same EmailJS template as the Contact form / reset code) */
 async function sendAskEmail(user, who, focus, question) {
-  const e = process.env, to = e.DIETITIAN_EMAIL || 'dhanashripsarap@gmail.com';
+  const e = process.env, to = e.DIETITIAN_EMAIL || 'caremate92@gmail.com';
   const contact = isPhoneAcct(user.email) ? 'Phone: +' + user.email.slice(0, 12) : 'Email: ' + user.email;
   const text = 'New question from a CareMate user\n\nName: ' + who + '\n' + contact + '\nFocus area: ' + focus + '\n\n' + question;
   const payload = { service_id: e.EMAILJS_SERVICE_ID || 'service_4h46t3y', template_id: e.EMAILJS_ASK_TEMPLATE_ID || e.EMAILJS_RESET_TEMPLATE_ID || 'template_7n6qpik', user_id: e.EMAILJS_PUBLIC_KEY || 'MG6nTVi7clYTBAYfh',
@@ -288,6 +288,7 @@ async function api(req, res, url) {
 
   if (route === 'POST /api/ask') {
     const u = authed(); throttle(ip);
+    if (!['active', 'admin'].includes(access(u).state)) bad('Please take a subscription to contact the dietitian.', 403, 'subscribe_first');
     const b = await readJson(req), q = String(b.question || '').trim().slice(0, 500), who = String(b.name || u.name || 'CareMate user').trim().slice(0, 80), focus = String(b.focus || 'general wellness').slice(0, 60);
     if (q.length < 5) bad('Please type your question first.');
     try { await sendAskEmail(u, who, focus, q); } catch (e) { bad('We could not send your message right now. Please try again in a few minutes.', 502); }

@@ -573,5 +573,52 @@
   window.addEventListener('hashchange', function () { if (location.hash === '#team') openTeam(true); });
 })();
 </script>
+<script>
+/* Supported conditions: tap a name to read a little about it */
+(function () {
+  var INFO = {
+    'Diabetes': ['The body cannot make or use insulin well, so sugar builds up in the blood.', 'Regular meals, more fibre, fewer sweets and sugary drinks, and daily activity.'],
+    'Blood sugar': ['Blood sugar that runs higher or lower than the healthy range.', 'Eat on time, choose whole grains with protein, and check levels as your doctor advises.'],
+    'Hypertension': ['High blood pressure. It often has no symptoms, so regular checks matter.', 'Less salt, more vegetables and fruit, activity and good sleep.'],
+    'Hypotension': ['Low blood pressure, which can cause dizziness or tiredness.', 'Enough fluids, regular meals, and standing up slowly.'],
+    'Thyroid': ['The thyroid gland makes too little or too much hormone, affecting weight and energy.', 'Balanced meals and taking prescribed medicine as directed.'],
+    'PCOD': ['A hormone condition of the ovaries that can cause irregular periods.', 'Fibre and protein rich meals, less refined sugar, and regular exercise.'],
+    'PMOS': ['Polyendocrine metabolic ovarian syndrome, formerly PCOS. It affects hormones, periods and metabolism.', 'Balanced meals, regular activity, sleep and medical follow-up.'],
+    'Pregnancy & lactation': ['Your body needs extra nourishment during pregnancy and breastfeeding.', 'Iron, calcium, protein and fluids, with your doctor guiding supplements and exercise.'],
+    'Child health': ['Children need the right food for growth, learning and immunity.', 'A varied plate, fruit, milk or curd, active play and less junk food.'],
+    'Anaemia': ['Low haemoglobin, which can cause tiredness and weakness.', 'Iron rich foods such as greens, dates and jaggery, with vitamin C to help absorption.'],
+    'Arthritis & bone health': ['Joint pain and stiffness, or weaker bones.', 'Calcium, vitamin D, a healthy weight and gentle movement.'],
+    'Low immunity': ['Falling ill often or recovering slowly.', 'Colourful fruit and vegetables, protein, enough water and 7 to 8 hours of sleep.'],
+    'IBD': ['Inflammatory bowel disease: long-term inflammation of the gut, such as Crohn’s disease or ulcerative colitis.', 'Small regular meals and noting trigger foods. Follow your doctor’s plan.'],
+    'Kidney stone': ['Hard mineral deposits in the kidney that can be very painful.', 'Plenty of water (unless your doctor limits it) and less salt.'],
+    'Detox therapy': ['A short return to simple, clean eating habits. The liver and kidneys clear waste on their own.', 'Fresh home food, water, fibre and less fried or packaged food. No starving.'],
+    'Cancer malnutrition': ['Weight and strength loss during cancer or its treatment.', 'Small, frequent, protein rich meals, guided by your oncology team.'],
+    'Obesity management': ['Extra body fat that raises the risk of other health problems.', 'Sensible portions, more fibre, daily movement and slow, steady change.'],
+    'Weight gain': ['Building healthy weight when you are underweight.', 'Frequent nourishing meals, protein, nuts, dairy and strength exercise.']
+  };
+  var wrap = document.querySelector('.hp-marquee'); if (!wrap) return;
+  var track = wrap.querySelector('.hp-track'), tags = wrap.querySelectorAll('.hp-tag');
+  var m = document.createElement('div'); m.className = 'hp-modal'; m.hidden = true;
+  m.innerHTML = '<div class="hp-modal-card" role="dialog" aria-modal="true" aria-labelledby="hpCondName"><button type="button" class="hp-modal-x" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>' +
+    '<div class="hp-modal-head"><h3 id="hpCondName"></h3></div><div class="hp-modal-body"><h4>What it is</h4><p></p><h4>What helps</h4><p></p><p class="hp-modal-empty">General information only. Please check with your doctor or dietitian.</p></div></div>';
+  document.body.appendChild(m);
+  var x = m.querySelector('.hp-modal-x'), p = m.querySelectorAll('p'), from = null;
+  function show(tag) {
+    var name = tag.textContent.trim(), d = INFO[name]; if (!d) return;
+    from = tag; m.querySelector('h3').textContent = name; p[0].textContent = d[0]; p[1].textContent = d[1];
+    m.hidden = false; track.style.animationPlayState = 'paused'; x.focus();
+  }
+  function hide() { if (m.hidden) return; m.hidden = true; track.style.animationPlayState = ''; if (from) from.focus({ preventScroll: true }); wrap.scrollLeft = 0; }
+  tags.forEach(function (t, i) {
+    t.style.cursor = 'pointer';
+    if (i < tags.length / 2) { t.tabIndex = 0; t.setAttribute('role', 'button'); }
+    t.addEventListener('click', function () { show(t); });
+    t.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(t); } });
+  });
+  x.addEventListener('click', hide);
+  m.addEventListener('click', function (e) { if (e.target === m) hide(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hide(); });
+})();
+</script>
 </body>
 </html> 

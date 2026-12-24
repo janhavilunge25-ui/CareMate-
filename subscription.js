@@ -43,12 +43,14 @@
   /* during the 3-day trial: ask the user (once a day) to take a subscription plan before the trial ends */
   function nudge(st) {
     if (!st || st.state !== 'trial' || $('subNudge')) return;
+    if (info && (info.payments || []).some(function (p) { return p.status === 'pending'; })) return;
     var today = new Date().toDateString(), seen = null;
     try { seen = localStorage.getItem('careMateSubNudge'); } catch (e) {}
     if (seen === today) return;
     setTimeout(async function () {
       if ($('subNudge') || (ov && !ov.hidden)) return;
       if (!info) await load();
+      if (info && (info.payments || []).some(function (p) { return p.status === 'pending'; })) return;   // already paid: do not ask again
       var from = '';
       if (info && info.plans) { var pr = Object.keys(info.plans).map(function (k) { return info.plans[k].price; }); if (pr.length) from = ' Plans start at ₹' + Math.min.apply(null, pr) + '.'; }
       var d = st.daysLeft, last = d <= 1;
@@ -73,12 +75,12 @@
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !locked && !ov.hidden) ov.hidden = true; });
   }
 
-  function render() {
+  function render(extend) {
     var st = info.access, plans = info.plans, pending = (info.payments || []).filter(function (p) { return p.status === 'pending'; })[0];
     var chosen = 'quarterly', keys = Object.keys(plans);
     var head = st.state === 'expired' ? 'Your free ' + info.trialDays + '-day trial has ended' : st.state === 'trial' ? 'Free trial: ' + st.daysLeft + ' day' + (st.daysLeft === 1 ? '' : 's') + ' left' : 'Your Premium plan';
     var lead = st.state === 'expired' ? 'Subscribe to keep your diet plan, yoga, reminders and progress. Everything you saved is safe and comes back as soon as you subscribe.'
-      : st.state === 'trial' ? 'Enjoy full access. Please take a plan before your free trial ends. The days you buy are added after your trial, so you lose nothing.' : 'Active for ' + st.daysLeft + ' more day' + (st.daysLeft === 1 ? '' : 's') + '. You can extend it below.';
+      : st.state === 'trial' ? 'Enjoy full access. Please take a plan before your free trial ends. The days you buy are added after your trial, so you lose nothing.' : 'Active for ' + st.daysLeft + ' more day' + (st.daysLeft === 1 ? '' : 's') + '. You are subscribed.';
     ov.innerHTML = '';
     var c = el('div', 'sub-card'); ov.appendChild(c);
     if (!locked) { var x = el('button', 'sub-x', '&times;'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.onclick = function () { ov.hidden = true; }; c.appendChild(x); }
@@ -90,6 +92,13 @@
     }
 
     if (pending) c.appendChild(el('div', 'sub-pend', '<b>Payment received for review.</b> We are checking reference ' + pending.reference.replace(/[<>&"]/g, '') + '. Your plan will be switched on shortly (usually within a few hours).'));
+
+    /* already paid or subscribed: no "join" form again */
+    if (pending) return;
+    if (st.state === 'active' && !extend) {
+      var more = el('button', 'sub-go', 'Extend my plan'); more.type = 'button'; more.onclick = function () { render(true); }; c.appendChild(more);
+      return;
+    }
 
     var grid = el('div', 'sub-plans'); c.appendChild(grid);
     keys.forEach(function (k) {
@@ -122,22 +131,44 @@
       if (r.ok) { await load(); render(); return; }
       msg.textContent = r.offline ? 'Cannot reach the server. Please try again.' : r.error; go.disabled = false; go.textContent = 'I have paid';
     };
-    if (locked) {
+    if (locked && !pending) {
       var out = el('button', 'sub-out', 'Log out'); out.type = 'button';
       out.onclick = function () { try { localStorage.removeItem('careMateUser'); } catch (e) {} location.replace('index.html'); }; c.appendChild(out);
     }
   }
 
-  async function load() { var r = await API().request('GET', '/api/subscription'); if (r.ok) { info = r.data; return true; } return false; }
+  var lastError = null;
+  async function load() { var r = await API().request('GET', '/api/subscription'); lastError = r.ok ? null : r; if (r.ok) { info = r.data; return true; } return false; }
+  function say(text) { if (window.CareMatePlan) CareMatePlan.say(text); else window.alert(text); }
+
+  /* sign-in ran out: ask for the password here instead of going back to the home page */
+  function signIn() {
+    build(); locked = false; ov.innerHTML = '';
+    var c = el('div', 'sub-card'); ov.appendChild(c);
+    var x = el('button', 'sub-x', '&times;'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.onclick = function () { ov.hidden = true; }; c.appendChild(x);
+    c.appendChild(el('h2', '', 'Confirm your password'));
+    var who = el('p', 'sub-lead'); who.textContent = 'To open your subscription, enter the password for ' + (user().email || '+' + user().phone) + '.'; c.appendChild(who);
+    var inp = el('input'); inp.type = 'password'; inp.autocomplete = 'current-password'; inp.setAttribute('aria-label', 'Password'); c.appendChild(inp);
+    var go = el('button', 'sub-go', 'Continue'); go.type = 'button'; c.appendChild(go);
+    var msg = el('p', 'sub-msg'); msg.setAttribute('role', 'alert'); c.appendChild(msg);
+    go.onclick = async function () {
+      if (inp.value.length < 6) { msg.textContent = 'Password must be at least 6 characters.'; return; }
+      go.disabled = true;
+      var r = await API().reconnect(inp.value);
+      go.disabled = false;
+      if (r.ok) { info = null; open(false); return; }
+      msg.textContent = r.offline ? 'Cannot reach the server. Please try again.' : r.error;
+    };
+    inp.onkeydown = function (e) { if (e.key === 'Enter') go.click(); };
+    ov.hidden = false; inp.focus();
+  }
   async function open(lock) {
-    if (API() && !API().loggedIn()) {                       // the server forgot this device's sign-in: go to the login screen (local data is kept)
-      var t = $('cmToast'); if (t) { t.textContent = 'Opening login so your plans can load...'; t.classList.add('show'); }
-      setTimeout(function () { try { localStorage.removeItem('careMateUser'); } catch (e) {} location.replace('index.html'); }, 900); return;
-    }
     if (!API()) return;
+    if (!API().loggedIn()) { signIn(); return; }
     build(); locked = !!lock || (info && info.access.state === 'expired');
     if (!info || lock !== false) await load();
-    if (!info) return;
+    if (lastError && lastError.status === 401) { signIn(); return; }
+    if (!info) { say('Cannot reach the server. Please try again.'); return; }
     locked = info.access.state === 'expired';
     document.body.style.overflow = ''; render(); ov.hidden = false;
     var f = ov.querySelector('#subRef'); if (f && !f.disabled && locked) setTimeout(function () { f.focus(); }, 50);
@@ -151,5 +182,5 @@
   document.addEventListener('caremate-status', function (e) { apply(e.detail); });
   document.addEventListener('caremate-paywall', function () { open(true); });
   window.CareMateSub = { open: function () { open(false); } };
-  document.addEventListener('DOMContentLoaded', function () { adminLink(); if (API() && API().status()) apply(API().status()); });
+  document.addEventListener('DOMContentLoaded', function () { adminLink(); if (API() && API().status()) apply(API().status()); if (location.hash === '#subscribe') open(false); });
 })();

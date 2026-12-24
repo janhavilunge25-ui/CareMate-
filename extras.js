@@ -73,13 +73,16 @@
     const tab = document.querySelector('.cm-tab[data-id="dietitian"]');
     box.innerHTML = '<p class="bn-sh-sub">Choose how you would like help.</p>' +
       '<button type="button" class="bn-opt" data-c="chat"><i class="fa-solid fa-comment-dots"></i><span><b>Ask the CareMate helper</b><small>Quick answers about food, yoga and your plan</small></span></button>' +
+      (window.CareMateAPI && CareMateAPI.canContact() ?
       '<a class="bn-opt" href="https://wa.me/' + WA + '?text=' + encodeURIComponent('Hello, I have a question from CareMate.') + '" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i><span><b>Message the dietitian</b><small>WhatsApp, for diet questions</small></span></a>' +
-      '<a class="bn-opt" href="tel:' + PHONE + '"><i class="fa-solid fa-phone"></i><span><b>Call the dietitian</b><small>9096 066 204</small></span></a>' +
+      '<a class="bn-opt" href="tel:' + PHONE + '"><i class="fa-solid fa-phone"></i><span><b>Call the dietitian</b><small>9096 066 204</small></span></a>'
+      : '<button type="button" class="bn-opt" data-c="sub"><i class="fa-solid fa-crown"></i><span><b>Contact the dietitian</b><small>Take a subscription to contact her</small></span></button>') +
       (tab && planOpen() ? '<button type="button" class="bn-opt" data-c="tab"><i class="fa-solid fa-user-doctor"></i><span><b>Open my Care tab</b><small>Contact details and a ready message</small></span></button>' : '') +
       '<p class="bn-sh-warn"><i class="fa-solid fa-triangle-exclamation"></i> In an emergency call 112 or 108 right away. CareMate does not give emergency or diagnostic advice.</p>';
     box.onclick = e => {
       const b = e.target.closest('[data-c]'); if (!b) return;
       closeSheet();
+      if (b.dataset.c === 'sub') CareMateAPI.askSubscribe();
       if (b.dataset.c === 'chat') document.querySelector('.cb-fab').click();
       if (b.dataset.c === 'tab' && tab) tab.click();
     };
@@ -250,7 +253,8 @@
       if (a === 'edit') { if (!$('cmCard').hidden) CareMatePlan.hide(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
       if (a === 'pw' && window.CareMatePassword) CareMatePassword.openChange();
       if (a === 'sec') $('pfSecure').click();
-      if (a === 'wa') window.open('https://wa.me/919096066204?text=' + encodeURIComponent('Hello, I have a question from CareMate.'), '_blank', 'noopener');
+      if (a === 'wa' && !(window.CareMateAPI && CareMateAPI.canContact())) { CareMatePlan.say('Please take a subscription to contact the dietitian.'); if (window.CareMateSub) CareMateSub.open(); }
+      else if (a === 'wa') window.open('https://wa.me/919096066204?text=' + encodeURIComponent('Hello, I have a question from CareMate.'), '_blank', 'noopener');
       if (a === 'out') { try { localStorage.removeItem('careMateUser'); } catch (e) {} window.location.replace('index.html'); }
       if (a === 'wipe') $('secWipe').click(); }
   });

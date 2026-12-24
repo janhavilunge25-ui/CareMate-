@@ -89,7 +89,12 @@
     opts = opts || {};
     const m = document.createElement('div'); m.className = 'cb-m ' + who + (opts.urgent ? ' urgent' : '');
     const t = document.createElement('span'); t.textContent = text; m.append(t);
-    if (opts.link) {
+    if (opts.link && !(window.CareMateAPI && CareMateAPI.canContact())) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'cb-wa';
+      b.innerHTML = '<i class="fa-solid fa-crown"></i> Subscribe to contact the dietitian';
+      b.onclick = () => window.CareMateAPI && CareMateAPI.askSubscribe();
+      m.append(b);
+    } else if (opts.link) {
       const a = document.createElement('a'); a.className = 'cb-wa'; a.target = '_blank'; a.rel = 'noopener';
       a.innerHTML = '<i class="fa-brands fa-whatsapp"></i> Chat on WhatsApp';
       a.href = 'https://wa.me/' + WA + '?text=' + encodeURIComponent('Hello, I have a question from CareMate.');

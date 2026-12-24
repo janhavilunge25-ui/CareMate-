@@ -176,6 +176,34 @@
     return status;
   }
 
-  window.CareMateAPI = { auth, refresh, wipeRemote, request, checkStatus, status: () => status, loggedIn: () => !!token(), base: BASE };
+  /* Only paid subscribers (and the owner) may contact the dietitian directly. */
+  const canContact = () => !!(token() && status && (status.state === 'active' || status.state === 'admin'));
+  const SUBSCRIBE_MSG = 'Please take a subscription to contact the dietitian.';
+  function askSubscribe() {
+    let u = null; try { u = JSON.parse(get('careMateUser') || 'null'); } catch (e) {}
+    if (window.CareMateSub) window.CareMateSub.open();
+    else if (u) location.href = 'profile.html#subscribe';
+    else { const b = document.querySelector('[data-open-register]'); if (b) b.click(); }
+  }
+
+  /* The sign-in on the server ran out: sign in again right here. Nothing saved on this device is removed. */
+  async function reconnect(password) {
+    const u = json('careMateUser', {});
+    const id = u.email ? { email: u.email } : { phone: u.phone };
+    let r = await request('POST', '/api/login', Object.assign({ password }, id));
+    if (r.status === 401) {                                                  // the server may have lost the account: create it again
+      const made = await request('POST', '/api/register', Object.assign({ name: u.name || 'CareMate user', password }, id));
+      if (made.ok) r = made; else if (made.status === 409) r = { error: 'Incorrect password.' }; else r = made;
+    }
+    if (!r.ok) return r;
+    const d = r.data.data || {};
+    set(TOKEN, r.data.token); set('careMateUser', JSON.stringify(Object.assign({}, u, { admin: !!r.data.user.admin })));
+    status = r.data.user.access || null;
+    if (!d.profile) set(DIRTY, JSON.stringify(LOCAL_KEYS.filter(k => get(k) !== null)));   // empty account: upload this device's copy
+    await refresh();
+    return { ok: true };
+  }
+
+  window.CareMateAPI = { canContact, askSubscribe, SUBSCRIBE_MSG, reconnect, auth, refresh, wipeRemote, request, checkStatus, status: () => status, loggedIn: () => !!token(), base: BASE };
   if (token()) { flush(); checkStatus(); document.addEventListener('visibilitychange', () => { if (!document.hidden) checkStatus(); }); }
 })();

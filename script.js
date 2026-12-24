@@ -954,8 +954,21 @@ const CareMatePlan = (function () {
         <div class="cm-ask-actions">
           <button type="button" class="cm-btn cm-chan cm-ask-send" data-ch="send"><i class="fa-solid fa-paper-plane"></i> Send message</button>
         </div>
-        <small class="cm-ask-note">Your message goes to the dietitian by email, with your name and focus area (${esc(cond)}). She will reply to you.</small>
+        <small class="cm-ask-note">Your message goes to CareMate (caremate92@gmail.com) by email, with your name and focus area (${esc(cond)}). Subscribers only.</small>
       </div>`;
+  }
+
+  /* same EmailJS account as the Contact form */
+  async function mailFromBrowser(who, focus, question) {
+    let u = {}; try { u = JSON.parse(localStorage.getItem('careMateUser') || 'null') || {}; } catch (e) {}
+    const message = 'New question from a CareMate subscriber\n\nName: ' + who + '\n' + (u.email ? 'Email: ' + u.email : 'Phone: +' + u.phone) + '\nFocus area: ' + focus + '\n\n' + question;
+    try {
+      const r = await fetch('https://api.emailjs.com/api/v1.0/email/send', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ service_id: 'service_4h46t3y', template_id: 'template_7n6qpik', user_id: 'MG6nTVi7clYTBAYfh',
+          template_params: { to_email: 'caremate92@gmail.com', to_name: 'CareMate Team', from_name: who, name: who, user_name: who,
+            email: u.email || '', reply_to: u.email || 'caremate92@gmail.com', topic: 'Ask the dietitian', title: 'Ask the dietitian', subject: 'Question from CareMate: ' + who, message } }) });
+      return r.ok;
+    } catch (e) { return false; }
   }
 
   function bindAsk(p) {
@@ -968,11 +981,15 @@ const CareMatePlan = (function () {
         const t = ta.value.trim();
         if (t.length < 5) { say('Please type your question first.'); ta.focus(); return; }
         const API = window.CareMateAPI, label = btn.innerHTML;
-        if (!API || !API.loggedIn()) { say('Please log in again to send your message.'); return; }
+        if (!API) { say('The message could not be sent. Please try again in a moment.'); return; }
+        if (!API.loggedIn()) { API.askSubscribe(); return; }
+        if (!API.canContact()) await API.checkStatus();
+        if (!API.canContact()) { say(API.SUBSCRIBE_MSG); API.askSubscribe(); return; }
         btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Sending...';
-        const r = await API.request('POST', '/api/ask', { question: t, focus: cond, name: who });
+        let r = await API.request('POST', '/api/ask', { question: t, focus: cond, name: who });
+        if (r.status === 502 && await mailFromBrowser(who, cond, t)) r = { ok: true };   // server could not email: send from the page
         btn.disabled = false; btn.innerHTML = label;
-        if (r.ok) { ta.value = ''; say('Message sent to the dietitian. She will reply to you.'); }
+        if (r.ok) { ta.value = ''; say('Message sent to CareMate. The dietitian will reply to you.'); }
         else say(r.error || 'The message could not be sent. Please try again in a moment.');
       }));
     });
@@ -2724,13 +2741,22 @@ const CareMatePlan = (function () {
         });
         body.appendChild(dl);
       }
-      if (m.card) {                                             // visiting card picture
+      const locked = !!m.contact && !(window.CareMateAPI && CareMateAPI.canContact());   // number and card: subscribers only
+      if (m.card && !locked) {                                  // visiting card picture
         any = true;
         const fig = document.createElement('figure'); fig.className = 'hp-modal-img';
         body.appendChild(fig);
         loadFirst([].concat(m.card, m.cardAlt || []), im => { im.alt = m.name + ' visiting card'; fig.appendChild(im); }, () => fig.remove());
       }
-      if (m.contact) {
+      if (locked) {
+        any = true; add('h4', 'Contact');
+        add('p', 'Take a subscription to contact ' + m.name + '. Her phone, WhatsApp, email and visiting card open for subscribers.');
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'hp-cbtn';
+        b.innerHTML = '<i class="fa-solid fa-crown"></i> Take a subscription';
+        b.onclick = () => window.CareMateAPI && CareMateAPI.askSubscribe();
+        body.appendChild(b);
+      }
+      if (m.contact && !locked) {
         any = true; add('h4', 'Contact');
         const row = document.createElement('div'); row.className = 'hp-contact-row';
         const link = (href, icon, label, external) => {
