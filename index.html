@@ -513,13 +513,6 @@
                 <a href="#contact">Contact</a>
                 <a href="#" data-open-login>Login</a>
             </div>
-            <!-- replace the "#" links below with your real social pages -->
-            <div>
-                <a href="#" class="social-icons" aria-label="Facebook"><i class="fab fa-facebook"></i></a>
-                <a href="#" class="social-icons" aria-label="Twitter"><i class="fab fa-twitter"></i></a>
-                <a href="#" class="social-icons" aria-label="Instagram"><i class="fab fa-instagram"></i></a>
-                <a href="#" class="social-icons" aria-label="LinkedIn"><i class="fab fa-linkedin"></i></a>
-            </div>
             <p class="ft-disc">CareMate gives general wellness guidance only. It does not diagnose conditions or replace your doctor or dietitian.</p>
             <p>&copy; 2026 CareMate. All rights reserved.</p>
         </div>
@@ -532,6 +525,7 @@
     <script src="progress.js" defer></script>
     <script src="script.js" defer></script>
     <script src="home.js" defer></script>
+    <script src="lang.js" defer></script>
     <script src="home-dash.js" defer></script>
     <script src="chatbot.js" defer></script>
     <script>if ("serviceWorker" in navigator) window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });</script>
@@ -604,8 +598,8 @@
   document.body.appendChild(m);
   var x = m.querySelector('.hp-modal-x'), p = m.querySelectorAll('p'), from = null;
   function show(tag) {
-    var name = tag.textContent.trim(), d = INFO[name]; if (!d) return;
-    from = tag; m.querySelector('h3').textContent = name; p[0].textContent = d[0]; p[1].textContent = d[1];
+    var name = tag.getAttribute('data-name') || tag.textContent.trim(), d = INFO[name]; if (!d) return;
+    from = tag; m.querySelector('h3').textContent = tag.textContent.trim(); p[0].textContent = d[0]; p[1].textContent = d[1];
     m.hidden = false; track.style.animationPlayState = 'paused'; x.focus();
   }
   function hide() { if (m.hidden) return; m.hidden = true; track.style.animationPlayState = ''; if (from) from.focus({ preventScroll: true }); wrap.scrollLeft = 0; }

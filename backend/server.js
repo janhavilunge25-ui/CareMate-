@@ -249,6 +249,23 @@ async function sendAskEmail(user, who, focus, question) {
   if (!r.ok) { console.log('[CareMate] EmailJS refused the dietitian email: ' + r.status + ' ' + (await r.text().catch(() => ''))); throw new Error('EmailJS ' + r.status); }
 }
 
+/* Subscribers and the owner may always ask; a free-trial user gets FREE_QUESTIONS (set it to 0 to switch this off). */
+const FREE_QUESTIONS = process.env.FREE_QUESTIONS === undefined ? 1 : +process.env.FREE_QUESTIONS;
+function mayAsk(u) {
+  const s = access(u).state;
+  return s === 'active' || s === 'admin' || (s === 'trial' && store.userQuestions(u.id).length < FREE_QUESTIONS);
+}
+
+/* Razorpay (optional): set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET to switch plans on automatically after payment. */
+const rzpKey = () => process.env.RAZORPAY_KEY_SECRET ? process.env.RAZORPAY_KEY_ID || '' : '';
+async function razorpay(pathname, body) {
+  const auth = Buffer.from(process.env.RAZORPAY_KEY_ID + ':' + process.env.RAZORPAY_KEY_SECRET).toString('base64');
+  const r = await fetch('https://api.razorpay.com/v1' + pathname, { method: body ? 'POST' : 'GET', signal: AbortSignal.timeout(15000),
+    headers: { authorization: 'Basic ' + auth, 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
+  if (!r.ok) throw new Error('Razorpay ' + r.status);
+  return r.json();
+}
+
 /* ---------- routes ---------- */
 async function api(req, res, url) {
   const route = req.method + ' ' + url.pathname.replace(/\/+$/, '');
@@ -288,11 +305,26 @@ async function api(req, res, url) {
 
   if (route === 'POST /api/ask') {
     const u = authed(); throttle(ip);
-    if (!['active', 'admin'].includes(access(u).state)) bad('Please take a subscription to contact the dietitian.', 403, 'subscribe_first');
+    if (!mayAsk(u)) bad('Please take a subscription to contact the dietitian.', 403, 'subscribe_first');
     const b = await readJson(req), q = String(b.question || '').trim().slice(0, 500), who = String(b.name || u.name || 'CareMate user').trim().slice(0, 80), focus = String(b.focus || 'general wellness').slice(0, 60);
     if (q.length < 5) bad('Please type your question first.');
     try { await sendAskEmail(u, who, focus, q); } catch (e) { bad('We could not send your message right now. Please try again in a few minutes.', 502); }
+    store.addQuestion(u.id, q, focus);
     return send(res, 200, { ok: true });
+  }
+
+  /* the page emailed the question itself (server email failed): keep it in the history */
+  if (route === 'POST /api/ask/record') {
+    const u = authed(); throttle(ip);
+    if (!mayAsk(u)) bad('Please take a subscription to contact the dietitian.', 403, 'subscribe_first');
+    const b = await readJson(req), q = String(b.question || '').trim().slice(0, 500);
+    if (q.length >= 5) store.addQuestion(u.id, q, String(b.focus || 'general wellness').slice(0, 60));
+    return send(res, 200, { ok: true });
+  }
+
+  if (route === 'GET /api/questions') {
+    const u = authed();
+    return send(res, 200, { list: store.userQuestions(u.id), canAsk: mayAsk(u), trial: access(u).state === 'trial' });
   }
 
   if (route === 'POST /api/forgot') {
@@ -331,7 +363,7 @@ async function api(req, res, url) {
   const user = authed(), uid = user.id;
 
   /* ----- subscription gate: after the trial, only account / payment routes work until a subscription is active ----- */
-  const OPEN_WHEN_EXPIRED = ['GET /api/me', 'POST /api/change-password', 'GET /api/subscription', 'POST /api/subscription/claim', 'DELETE /api/data', 'DELETE /api/me'];
+  const OPEN_WHEN_EXPIRED = ['GET /api/me', 'POST /api/change-password', 'GET /api/subscription', 'POST /api/subscription/claim', 'POST /api/subscription/order', 'POST /api/subscription/verify', 'GET /api/questions', 'DELETE /api/data', 'DELETE /api/me'];
   if (!url.pathname.startsWith('/api/admin/') && access(user).state === 'expired' && !OPEN_WHEN_EXPIRED.includes(route))
     bad('Your free trial has ended. Please subscribe to continue.', 402, 'subscription_required');
 
@@ -384,8 +416,34 @@ async function api(req, res, url) {
   }
 
   if (route === 'GET /api/me') return send(res, 200, { user: publicUser(user) });
-  if (route === 'GET /api/subscription') return send(res, 200, { access: access(user), plans: PLANS, trialDays: TRIAL_DAYS, payments: store.userPayments(uid),
+  if (route === 'GET /api/subscription') return send(res, 200, { access: access(user), plans: PLANS, trialDays: TRIAL_DAYS, razorpayKey: rzpKey(), payments: store.userPayments(uid),
     pay: { upiId: process.env.UPI_ID || '9561101480@ybl', payee: process.env.UPI_NAME || 'CareMate' } });
+  if (route === 'POST /api/subscription/order') {
+    throttle(ip);
+    const b = await readJson(req), plan = PLANS[b.plan];
+    if (!rzpKey()) bad('Online payment is not set up yet.', 503);
+    if (!plan) bad('Please choose a plan.');
+    let order;
+    try { order = await razorpay('/orders', { amount: plan.price * 100, currency: 'INR', notes: { user: String(uid), plan: b.plan } }); }
+    catch (e) { console.log('[CareMate] ' + e.message); bad('Online payment is not available right now. Please use the scanner.', 502); }
+    return send(res, 201, { orderId: order.id, amount: order.amount });
+  }
+  if (route === 'POST /api/subscription/verify') {
+    throttle(ip);
+    const b = await readJson(req), oid = String(b.razorpay_order_id || ''), pid = String(b.razorpay_payment_id || '');
+    if (!rzpKey() || !/^order_\w+$/.test(oid) || !/^pay_\w+$/.test(pid)) bad('Payment could not be verified.');
+    const want = require('node:crypto').createHmac('sha256', process.env.RAZORPAY_KEY_SECRET).update(oid + '|' + pid).digest('hex');
+    if (want !== String(b.razorpay_signature || '')) bad('Payment could not be verified.');
+    let order;
+    try { order = await razorpay('/orders/' + oid); } catch (e) { bad('We could not confirm the payment yet. Please contact CareMate with payment ID ' + pid + '.', 502); }
+    const plan = order.notes && PLANS[order.notes.plan];
+    if (order.status !== 'paid' || !plan || order.notes.user !== String(uid) || order.amount !== plan.price * 100) bad('We could not confirm the payment yet. Please contact CareMate with payment ID ' + pid + '.');
+    if (!store.hasPaymentRef(pid)) {                       // the same payment can never be counted twice
+      store.decidePayment(store.addPayment(uid, order.notes.plan, plan.price, plan.days, pid), 'approved');
+      store.setSubUntil(uid, Math.max(Date.now(), store.findById(uid).sub_until || 0) + plan.days * DAY);
+    }
+    return send(res, 200, { ok: true });
+  }
   if (route === 'POST /api/subscription/claim') {
     throttle(ip);
     const b = await readJson(req), plan = PLANS[b.plan], ref = String(b.reference || '').trim();

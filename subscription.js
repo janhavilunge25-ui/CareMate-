@@ -48,7 +48,7 @@
     try { seen = localStorage.getItem('careMateSubNudge'); } catch (e) {}
     if (seen === today) return;
     setTimeout(async function () {
-      if ($('subNudge') || (ov && !ov.hidden)) return;
+      if ($('subNudge') || busy()) return;
       if (!info) await load();
       if (info && (info.payments || []).some(function (p) { return p.status === 'pending'; })) return;   // already paid: do not ask again
       var from = '';
@@ -107,6 +107,12 @@
       grid.appendChild(b);
     });
 
+    if (info.razorpayKey) {
+      var online = el('button', 'sub-go', 'Pay online (plan starts instantly)'); online.type = 'button'; c.appendChild(online);
+      var omsg = el('p', 'sub-msg'); omsg.setAttribute('role', 'alert'); c.appendChild(omsg);
+      online.onclick = function () { payOnline(chosen, online, omsg); };
+      c.appendChild(el('p', 'sub-lead', 'Or pay with the scanner and send us the reference:'));
+    }
     var pay = el('div', 'sub-pay'); c.appendChild(pay);
     var qr = el('div', 'sub-qr', 'Payment scanner<br>will appear here'); pay.appendChild(qr);
     var probe = new Image(); probe.alt = 'Scan to pay'; probe.onload = function () { qr.innerHTML = ''; qr.style.border = '0'; qr.appendChild(probe); }; probe.src = 'payment-qr.png';
@@ -137,6 +143,32 @@
     }
   }
 
+  function checkout() {
+    return new Promise(function (ok, no) {
+      if (window.Razorpay) return ok();
+      var s = document.createElement('script'); s.src = 'https://checkout.razorpay.com/v1/checkout.js'; s.onload = ok; s.onerror = function () { s.remove(); no(); }; document.head.appendChild(s);
+    });
+  }
+  async function payOnline(plan, btn, msg) {
+    btn.disabled = true; msg.textContent = '';
+    var fail = function (t) { msg.textContent = t || 'Online payment could not open. Please use the scanner.'; btn.disabled = false; };
+    try { await checkout(); } catch (e) { return fail(); }
+    var r = await API().request('POST', '/api/subscription/order', { plan: plan });
+    if (!r.ok) return fail(r.error);
+    new window.Razorpay({ key: info.razorpayKey, order_id: r.data.orderId, amount: r.data.amount, currency: 'INR', name: 'CareMate', description: info.plans[plan].label + ' plan',
+      prefill: { name: user().name || '', email: user().email || '', contact: user().phone || '' }, theme: { color: '#0a7075' },
+      modal: { ondismiss: function () { btn.disabled = false; } },
+      handler: async function (res) {
+        var v = await API().request('POST', '/api/subscription/verify', res);
+        if (!v.ok) return fail(v.error || 'Could not confirm yet. Payment ID: ' + res.razorpay_payment_id);
+        await load(); render(); API().checkStatus(); say('Payment successful. Your plan is active.');
+      } }).open();
+  }
+
+  /* one pop-up at a time */
+  function busy() { return !!document.querySelector('.sub-ov:not([hidden]), .sec-panel:not([hidden]), .bn-sheet:not([hidden]), .hp-modal:not([hidden]), .cover_box.active'); }
+  function clearSmall() { var n = $('subNudge'); if (n) n.remove(); var t = $('cmToast'); if (t) t.classList.remove('show'); }
+
   var lastError = null;
   async function load() { var r = await API().request('GET', '/api/subscription'); lastError = r.ok ? null : r; if (r.ok) { info = r.data; return true; } return false; }
   function say(text) { if (window.CareMatePlan) CareMatePlan.say(text); else window.alert(text); }
@@ -160,7 +192,7 @@
       msg.textContent = r.offline ? 'Cannot reach the server. Please try again.' : r.error;
     };
     inp.onkeydown = function (e) { if (e.key === 'Enter') go.click(); };
-    ov.hidden = false; inp.focus();
+    clearSmall(); ov.hidden = false; inp.focus();
   }
   async function open(lock) {
     if (!API()) return;
@@ -170,7 +202,7 @@
     if (lastError && lastError.status === 401) { signIn(); return; }
     if (!info) { say('Cannot reach the server. Please try again.'); return; }
     locked = info.access.state === 'expired';
-    document.body.style.overflow = ''; render(); ov.hidden = false;
+    document.body.style.overflow = ''; clearSmall(); render(); ov.hidden = false;
     var f = ov.querySelector('#subRef'); if (f && !f.disabled && locked) setTimeout(function () { f.focus(); }, 50);
   }
 

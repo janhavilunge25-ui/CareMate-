@@ -762,3 +762,6 @@ body.hp-profile main.form-page>.pf-backrow{align-self:flex-start;width:100%;max-
 .sub-trial{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:0 0 14px;padding:12px;border:0;border-radius:14px;background:linear-gradient(135deg,#0a7075,#0c969c);color:#fff;font:600 1em Poppins,system-ui,sans-serif;cursor:pointer}
 .sub-trial small{background:rgba(255,255,255,.22);padding:2px 9px;border-radius:99px;font-size:.78em;font-weight:600}
 .sub-qr img{display:block;width:100%;max-width:260px;height:auto;margin:0 auto;border-radius:12px}
+
+/* dietitian box: past questions */
+.cm-ask-hist{ margin-top:12px; font-size:.85em; line-height:1.5 } .cm-ask-hist small,.cm-ask-hist b{ display:block } .cm-ask-hist p{ margin:6px 0 0; padding:8px 12px; border:1px solid var(--line,#cfe3e4); border-radius:12px; overflow-wrap:anywhere }

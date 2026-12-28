@@ -24,6 +24,9 @@ db.exec(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const tx = fn => { db.exec('BEGIN'); try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } };
 
+db.exec(`CREATE TABLE IF NOT EXISTS questions (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  text TEXT NOT NULL, focus TEXT NOT NULL, created_at INTEGER NOT NULL)`);
+
 /* ---------- passwords ---------- */
 function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
   return { salt, hash: crypto.scryptSync(password, salt, 64).toString('hex') };
@@ -80,7 +83,7 @@ const q = {
                              (SELECT MAX(updated_at) FROM daily_log WHERE user_id = u.id) AS lastLog
                            FROM users u LEFT JOIN profiles p ON p.user_id = u.id LEFT JOIN plans pl ON pl.user_id = u.id
                            ORDER BY u.id DESC`),
-  wipe: ['profiles', 'plans', 'daily_log', 'reminders', 'user_kv', 'push_subs'].map(t => db.prepare(`DELETE FROM ${t} WHERE user_id = ?`))
+  wipe: ['profiles', 'plans', 'daily_log', 'reminders', 'user_kv', 'push_subs', 'questions'].map(t => db.prepare(`DELETE FROM ${t} WHERE user_id = ?`))
 };
 
 const parse = (s, fallback) => { try { return JSON.parse(s); } catch (e) { return fallback; } };
@@ -154,6 +157,10 @@ module.exports = {
   allPayments: () => q.payAll.all(),
   getPayment: id => q.payById.get(id),
   decidePayment: (id, status) => Number(q.payDecide.run(status, id).changes),
+
+  addQuestion: (uid, text, focus) => db.prepare('INSERT INTO questions (user_id, text, focus, created_at) VALUES (?, ?, ?, ?)').run(uid, text, focus, Date.now()),
+  userQuestions: uid => db.prepare('SELECT text, created_at AS createdAt FROM questions WHERE user_id = ? ORDER BY id DESC LIMIT 5').all(uid),
+  hasPaymentRef: ref => !!db.prepare('SELECT 1 FROM payments WHERE reference = ?').get(ref),
 
   wipeData: id => tx(() => q.wipe.forEach(s => s.run(id)))
 };

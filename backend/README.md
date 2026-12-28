@@ -83,3 +83,7 @@ reminder device disappears (the Admin page then shows almost nobody, and "log in
 ## Reminders when the app is closed
 The server sends them, so it must be awake. The free plan sleeps after 15 minutes without visits: create a free monitor at uptimerobot.com
 (HTTP, URL `https://YOUR-APP.onrender.com/api/health`, every 5 minutes). Free plans have enough hours to run one service all month.
+
+## Optional settings
+- `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`: adds "Pay online"; the plan starts automatically. Turn on automatic capture in Razorpay. Try test keys first.
+- `FREE_QUESTIONS`: dietitian questions a free-trial user may send (default 1, 0 = subscribers only).

@@ -954,7 +954,8 @@ const CareMatePlan = (function () {
         <div class="cm-ask-actions">
           <button type="button" class="cm-btn cm-chan cm-ask-send" data-ch="send"><i class="fa-solid fa-paper-plane"></i> Send message</button>
         </div>
-        <small class="cm-ask-note">Your message goes to CareMate (caremate92@gmail.com) by email, with your name and focus area (${esc(cond)}). Subscribers only.</small>
+        <small class="cm-ask-note">Your message goes to CareMate (caremate92@gmail.com) with your name and focus area (${esc(cond)}). Replies usually arrive within 48 hours.</small>
+        <div class="cm-ask-hist" hidden></div>
       </div>`;
   }
 
@@ -971,12 +972,27 @@ const CareMatePlan = (function () {
     } catch (e) { return false; }
   }
 
+  /* past questions and who can ask */
+  async function showHistory(box) {
+    const API = window.CareMateAPI, h = box.querySelector('.cm-ask-hist');
+    if (!h || !API || !API.loggedIn()) return;
+    const r = await API.request('GET', '/api/questions'); if (!r.ok) return;
+    let u = {}; try { u = JSON.parse(localStorage.getItem('careMateUser') || 'null') || {}; } catch (e) {}
+    const line = (tag, text) => { const e = document.createElement(tag); e.textContent = text; h.appendChild(e); };
+    h.innerHTML = '';
+    if (r.data.trial) line('small', r.data.canAsk ? 'Your free trial includes 1 question.' : 'You have used your free question. Take a subscription to ask more.');
+    line('small', u.email ? 'The reply comes to ' + u.email + '.' : 'You signed up with a phone number, so the reply will not come by email.');
+    if (r.data.list.length) { line('b', 'Your recent questions'); r.data.list.forEach(x => line('p', new Date(x.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) + ' · ' + x.text)); }
+    h.hidden = false;
+  }
+
   function bindAsk(p) {
     const who = (p.fullName || '').trim() || 'a CareMate user';
     const cond = CONDITION[p.condition] || 'general wellness';
     const message = t => 'Hello ' + DIETITIAN.name + ', this is ' + who + ' from CareMate.\nFocus area: ' + cond + '\n\n' + t;
     document.querySelectorAll('.cm-ask').forEach(box => {
       const ta = box.querySelector('.cm-ask-text');
+      showHistory(box);
       box.querySelectorAll('.cm-chan').forEach(btn => btn.addEventListener('click', async () => {
         const t = ta.value.trim();
         if (t.length < 5) { say('Please type your question first.'); ta.focus(); return; }
@@ -984,12 +1000,15 @@ const CareMatePlan = (function () {
         if (!API) { say('The message could not be sent. Please try again in a moment.'); return; }
         if (!API.loggedIn()) { API.askSubscribe(); return; }
         if (!API.canContact()) await API.checkStatus();
-        if (!API.canContact()) { say(API.SUBSCRIBE_MSG); API.askSubscribe(); return; }
+        if (!API.canContact()) {                                    // free-trial users have one question
+          const q = await API.request('GET', '/api/questions');
+          if (!q.ok || !q.data.canAsk) { API.askSubscribe(); return; }
+        }
         btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Sending...';
         let r = await API.request('POST', '/api/ask', { question: t, focus: cond, name: who });
-        if (r.status === 502 && await mailFromBrowser(who, cond, t)) r = { ok: true };   // server could not email: send from the page
+        if (r.status === 502 && await mailFromBrowser(who, cond, t)) { await API.request('POST', '/api/ask/record', { question: t, focus: cond }); r = { ok: true }; }   // server could not email: send from the page
         btn.disabled = false; btn.innerHTML = label;
-        if (r.ok) { ta.value = ''; say('Message sent to CareMate. The dietitian will reply to you.'); }
+        if (r.ok) { ta.value = ''; say('Message sent. You will usually get a reply within 48 hours.'); showHistory(box); }
         else say(r.error || 'The message could not be sent. Please try again in a moment.');
       }));
     });
