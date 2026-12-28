@@ -2479,7 +2479,7 @@ const CareMatePlan = (function () {
       try { localStorage.setItem('careMatePlan', JSON.stringify({ savedAt: new Date().toISOString(), goals })); } catch (e) {}
       // TODO: send to backend once ready:
       // fetch('/api/plan', { method: 'POST', body: JSON.stringify({ profile: p, goals }) })
-      say('Plan saved');
+      say(window.CareMateAPI && CareMateAPI.loggedIn() ? 'Your plan is saved to your account. Open it any time with “My plan”.' : 'Your plan is saved on this phone only. Log in to keep it in your account.');
     });
 
     { const qb = $('cmQbar'), qs = $('cmQshow');

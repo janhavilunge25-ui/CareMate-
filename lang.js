@@ -1,4 +1,6 @@
-/* Home page language: English / हिन्दी / मराठी. Each line is [English, Hindi, Marathi]. */
+/* Language choice for the whole app: English / हिन्दी / मराठी.
+   The home page uses the hand-written lines below ([English, Hindi, Marathi]). Everything else, including the plan,
+   chat helper and pop-ups, is translated by Google Translate, so it needs internet. */
 (function () {
   var T = [
   ['Home','होम','मुख्यपृष्ठ'],['About','हमारे बारे में','आमच्याबद्दल'],['Meet the Team','हमारी टीम','आमची टीम'],['Contact','संपर्क','संपर्क'],['Login','लॉगिन','लॉगिन'],['My plan','मेरा प्लान','माझा प्लॅन'],
@@ -22,24 +24,56 @@
   ['Send a message','संदेश भेजें','संदेश पाठवा'],['Send message','संदेश भेजें','संदेश पाठवा'],['Your name','आपका नाम','तुमचे नाव'],['Email','ईमेल','ईमेल'],['Topic','विषय','विषय'],['Message','संदेश','संदेश'],['Location','स्थान','ठिकाण'],['Diet questions','आहार से जुड़े सवाल','आहाराबद्दल प्रश्न']
   ];
   var idx = {}; T.forEach(function (r) { idx[r[0]] = r; });
-  var nav = document.querySelector('header nav ul'); if (!nav) return;
-  document.querySelectorAll('.hp-tag').forEach(function (t) { t.setAttribute('data-name', t.textContent.trim()); });
-  var nodes = [], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), n;
-  while ((n = walk.nextNode())) {
-    var key = n.nodeValue.replace(/\s+/g, ' ').trim(), p = n.parentNode;
-    if (!idx[key] || p.closest('script,style,.hp-modal')) continue;
-    if (p.tagName === 'OPTION') p.value = p.value;                       // the Contact form still sends the English topic
-    nodes.push([n, n.nodeValue, idx[key]]);
-  }
-  var li = document.createElement('li');
-  li.innerHTML = '<select aria-label="Language" style="font:inherit;padding:6px 10px;border-radius:100px;border:1px solid #cfe3e4;background:#fff;color:#031716"><option value="0">English</option><option value="1">हिन्दी</option><option value="2">मराठी</option></select>';
-  nav.insertBefore(li, nav.lastElementChild);
-  var sel = li.firstChild;
-  function apply(i) {
-    nodes.forEach(function (x) { var v = x[1]; x[0].nodeValue = i ? v.match(/^\s*/)[0] + x[2][i] + v.match(/\s*$/)[0] : v; });
-    document.documentElement.lang = ['en', 'hi', 'mr'][i];
-  }
+  var menu = document.querySelector('header nav ul'), bar = document.querySelector('.pf-right'); if (!menu && !bar) return;
+  var CODES = ['en', 'hi', 'mr'];
   var saved = 0; try { saved = +localStorage.getItem('cmLang') || 0; } catch (e) {}
-  sel.value = saved; if (saved) apply(saved);
-  sel.addEventListener('change', function () { apply(+sel.value); try { localStorage.setItem('cmLang', sel.value); } catch (e) {} });
+  if (!CODES[saved]) saved = 0;
+
+  /* the language menu */
+  var sel = document.createElement('select'); sel.className = 'cm-lang notranslate'; sel.setAttribute('translate', 'no'); sel.setAttribute('aria-label', 'Language');
+  sel.innerHTML = '<option value="0">English</option><option value="1">हिन्दी</option><option value="2">मराठी</option>';
+  sel.value = saved;
+  var css = document.createElement('style');
+  css.textContent = '.cm-lang{font:inherit;font-size:.85rem;padding:6px 8px;border-radius:100px;border:1px solid #cfe3e4;background:#fff;color:#031716;max-width:110px}' +
+    '.cm-gt-note{font-size:.7rem;opacity:.7;text-align:center;margin:6px 0}#cmGt{display:none}' +
+    '.goog-te-banner-frame,body>.skiptranslate{display:none!important}body{top:0!important}';
+  document.head.appendChild(css);
+  if (menu) { var li = document.createElement('li'); li.appendChild(sel); menu.insertBefore(li, menu.lastElementChild); }
+  else bar.insertBefore(sel, bar.firstChild);
+
+  function cookie(value) {
+    var parts = location.hostname.split('.'), domains = [''];
+    if (parts.length > 1) domains.push('; domain=.' + parts.slice(-2).join('.'), '; domain=' + location.hostname);
+    domains.forEach(function (d) { document.cookie = 'googtrans=' + value + '; path=/' + d + (value ? '' : '; expires=Thu, 01 Jan 1970 00:00:00 GMT'); });
+  }
+  sel.addEventListener('change', function () {
+    try { localStorage.setItem('cmLang', sel.value); } catch (e) {}
+    cookie(+sel.value ? '/en/' + CODES[+sel.value] : '');
+    location.reload();                                        // a fresh page translates cleanly
+  });
+  if (!saved) return;
+
+  /* hand-written home page lines first: they read better than machine translation and work without Google */
+  if (menu) {
+    var walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), n, nodes = [];
+    while ((n = walk.nextNode())) nodes.push(n);
+    nodes.forEach(function (n) {
+      var key = n.nodeValue.replace(/\s+/g, ' ').trim(), p = n.parentNode;
+      if (!idx[key] || p.closest('script,style,.cm-lang')) return;
+      if (p.tagName === 'OPTION') p.value = p.value;            // the Contact form still sends the English topic
+      n.nodeValue = n.nodeValue.match(/^\s*/)[0] + idx[key][saved] + n.nodeValue.match(/\s*$/)[0];
+      p.classList.add('notranslate');
+    });
+  }
+  document.documentElement.lang = 'en';                        // source language for Google
+
+  cookie('/en/' + CODES[saved]);
+  var box = document.createElement('div'); box.id = 'cmGt'; document.body.appendChild(box);
+  var note = document.createElement('p'); note.className = 'cm-gt-note notranslate'; note.setAttribute('translate', 'no');
+  note.textContent = ['', 'Google Translate से अनुवाद। दवा या आहार की कोई बात साफ़ न हो तो English में देखें।', 'Google Translate द्वारे भाषांतर. औषध किंवा आहाराबद्दल काही अस्पष्ट असल्यास English मध्ये पाहा.'][saved];
+  (document.querySelector('header') || document.body).insertAdjacentElement('afterend', note);
+  window.cmGoogleInit = function () { new window.google.translate.TranslateElement({ pageLanguage: 'en', includedLanguages: 'hi,mr', autoDisplay: false }, 'cmGt'); };
+  var g = document.createElement('script'); g.src = 'https://translate.google.com/translate_a/element.js?cb=cmGoogleInit'; g.async = true;
+  g.onerror = function () { note.textContent = 'Translation could not load. Please check your internet.'; };
+  document.body.appendChild(g);
 })();

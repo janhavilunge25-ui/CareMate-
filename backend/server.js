@@ -332,7 +332,8 @@ async function api(req, res, url) {
     const b = await readJson(req), email = String(b.email || '').trim().toLowerCase();
     if (!emailOk(email) || isPhoneAcct(email)) bad('Password reset works with a Gmail account. Phone-number accounts cannot receive reset emails yet.');
     const u = store.findByEmail(email);
-    if (u) {                                                          // same answer whether or not the account exists
+    if (!u) bad('No account was found for this email. Check the spelling, or register again.', 404);
+    {
       const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
       resets.set(email, { hash: sha256(email + ':' + code), exp: Date.now() + RESET_MIN * 60e3, tries: 0 });
       try { if (!(await sendResetEmail(u, code)) && process.env.DEV_RESET_LOG !== '1') bad('Password reset email is not set up on this server yet. Please contact the CareMate team.', 503); }

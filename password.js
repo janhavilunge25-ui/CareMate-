@@ -51,7 +51,7 @@
   }
   function openReset(email) {
     open('Enter the code',
-      '<p class="pw-sub">If an account exists for <b>' + esc(email) + '</b>, a code is on its way. It works for 15 minutes. Check Spam too.</p>' +
+      '<p class="pw-sub">We sent a code to <b>' + esc(email) + '</b>. It works for 15 minutes. Check Spam too. No email after 5 minutes? Write to caremate92@gmail.com.</p>' +
       field('pwCode', '6-digit code', 'text', 'inputmode="numeric" maxlength="6" autocomplete="one-time-code"') +
       field('pwNew', 'New password', 'password', 'autocomplete="new-password"') +
       field('pwNew2', 'Confirm new password', 'password', 'autocomplete="new-password"') +
