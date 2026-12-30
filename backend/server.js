@@ -215,7 +215,12 @@ async function chat(uid, body) {
    In EmailJS > Account > Security tick "Allow EmailJS API for non-browser applications".
    The template can use {{to_email}}, {{to_name}}, {{code}} and {{minutes}}. */
 const crypto = require('node:crypto');
-const resets = new Map();                                   // email -> { hash, exp, tries }
+/* password reset codes are kept in the database, so they still work when the next request reaches another server */
+const resets = {                                            // email -> { hash, exp, tries }
+  get: email => { const r = store.rawDb.prepare('SELECT value FROM app_kv WHERE key = ?').get('reset:' + email); return r && JSON.parse(r.value); },
+  set: (email, v) => store.rawDb.prepare('INSERT INTO app_kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run('reset:' + email, JSON.stringify(v)),
+  delete: email => store.rawDb.prepare('DELETE FROM app_kv WHERE key = ?').run('reset:' + email)
+};
 const RESET_MIN = 15;
 const sha256 = x => crypto.createHash('sha256').update(x).digest('hex');
 async function sendResetEmail(user, code) {
@@ -269,7 +274,7 @@ async function razorpay(pathname, body) {
 /* ---------- routes ---------- */
 async function api(req, res, url) {
   const route = req.method + ' ' + url.pathname.replace(/\/+$/, '');
-  const ip = req.socket.remoteAddress || 'x';
+  const ip = (process.env.VERCEL && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress || 'x';
   const header = req.headers.authorization || '';
   const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
   const authed = () => {
@@ -348,11 +353,19 @@ async function api(req, res, url) {
     if (pw.length < 6 || pw.length > 128) bad('Password must be at least 6 characters.');
     const r = resets.get(email), u = r && store.findByEmail(email);
     if (!r || !u || r.exp < Date.now()) { resets.delete(email); bad('That code has expired. Please ask for a new one.', 400); }
-    if (++r.tries > 5) { resets.delete(email); bad('Too many wrong codes. Please ask for a new one.', 429); }
+    r.tries++; resets.set(email, r);
+    if (r.tries > 5) { resets.delete(email); bad('Too many wrong codes. Please ask for a new one.', 429); }
     const a = Buffer.from(sha256(email + ':' + code)), c = Buffer.from(r.hash);
     if (a.length !== c.length || !crypto.timingSafeEqual(a, c)) bad('That code is not correct.', 400);
     resets.delete(email);
     store.setPassword(u.id, pw);
+    return send(res, 200, { ok: true });
+  }
+
+  /* Vercel has no always-running timer: a free cron service calls this every minute to send phone reminders */
+  if (route === 'GET /api/cron/push') {
+    if (!process.env.CRON_SECRET || url.searchParams.get('key') !== process.env.CRON_SECRET) bad('Not allowed.', 403);
+    await push.tick(remindable);
     return send(res, 200, { ok: true });
   }
 
@@ -602,9 +615,11 @@ const server = http.createServer(async (req, res) => {
   } catch (e) { console.log('[CareMate] Admin reset failed: ' + e.message); }
 })();
 
+function remindable(uid) { const u = store.findById(uid); return !!u && !(u.blocked && !isAdmin(u)) && access(u).state !== 'expired'; }
+
 if (require.main === module) {
   server.listen(PORT, () => console.log(`CareMate running at http://localhost:${PORT}`));
   require('./backup').start(store.rawDb);                                   // keeps the data when the host erases its disk
-  push.start(uid => { const u = store.findById(uid); return !!u && !(u.blocked && !isAdmin(u)) && access(u).state !== 'expired'; });   // background reminders
+  push.start(remindable);                                                   // background reminders
 }
 module.exports = server;

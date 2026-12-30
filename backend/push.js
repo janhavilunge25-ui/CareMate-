@@ -122,7 +122,7 @@ async function tick(isActive) {
   if (running) return; running = true;
   try {
     const subs = db.prepare('SELECT * FROM push_subs').all();
-    const cache = new Map();
+    const cache = new Map(), sending = [];
     for (const s of subs) {
       const local = new Date(Date.now() + s.tz * 60000);
       const nowMin = local.getUTCHours() * 60 + local.getUTCMinutes(), day = local.toISOString().slice(0, 10);
@@ -134,9 +134,10 @@ async function tick(isActive) {
       for (const d of dueNow(u.rem, u.water, nowMin)) {
         const key = s.endpoint + '|' + day + '|' + d.id;
         if (fired.has(key)) continue; fired.set(key, day);
-        sendTo(s, { title: 'CareMate', body: d.body, tag: 'caremate-' + d.body, url: 'profile.html' });
+        sending.push(sendTo(s, { title: 'CareMate', body: d.body, tag: 'caremate-' + d.body, url: 'profile.html' }));
       }
     }
+    await Promise.all(sending);
     if (fired.size > 5000) fired.clear();          // dedupe keys include the day, so clearing only risks one repeat
   } catch (e) { console.error('[CareMate push]', e.message); }
   running = false;

@@ -87,3 +87,9 @@ The server sends them, so it must be awake. The free plan sleeps after 15 minute
 ## Optional settings
 - `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`: adds "Pay online"; the plan starts automatically. Turn on automatic capture in Razorpay. Try test keys first.
 - `FREE_QUESTIONS`: dietitian questions a free-trial user may send (default 1, 0 = subscribers only).
+
+## Running on Vercel instead of Render
+Files used: `vercel.json`, `api/index.js`, `backend/turso.js`. Keep `package.json` settings as they are.
+Vercel variables: `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `NODEJS_HELPERS=0`, plus the ones you had on Render.
+Keep `BACKUP_GITHUB_REPO` and `BACKUP_GITHUB_TOKEN` for the first start only, to copy existing accounts.
+Phone reminders: set `CRON_SECRET` and call `/api/cron/push?key=YOUR_SECRET` every minute from a cron service.

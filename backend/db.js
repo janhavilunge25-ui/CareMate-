@@ -1,15 +1,20 @@
 'use strict';
 /* Database layer: SQLite through Node's built-in node:sqlite (Node 22.5+). No npm install needed. */
-const { DatabaseSync } = require('node:sqlite');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
 const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'data', 'caremate.db');
-if (DB_PATH !== ':memory:') { require('./backup').restoreSync(DB_PATH); fs.mkdirSync(path.dirname(DB_PATH), { recursive: true }); }
-
-const db = new DatabaseSync(DB_PATH);
-db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;');   // secure_delete: deleted rows are overwritten, not just hidden
+const ONLINE = !!process.env.TURSO_DATABASE_URL;                    // Vercel: the data lives in Turso, not in a file
+let db;
+if (ONLINE) db = new (require('./turso'))(process.env.TURSO_DATABASE_URL, process.env.TURSO_AUTH_TOKEN);
+else {
+  if (process.env.VERCEL) throw new Error('Set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN in Vercel.');
+  if (DB_PATH !== ':memory:') { require('./backup').restoreSync(DB_PATH); fs.mkdirSync(path.dirname(DB_PATH), { recursive: true }); }
+  const { DatabaseSync } = require('node:sqlite');
+  db = new DatabaseSync(DB_PATH);
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;');   // secure_delete: deleted rows are overwritten, not just hidden
+}
 db.exec(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
 
 /* Upgrade older databases in place (adds the block / trial / subscription columns, existing users get a fresh 3-day trial). */
@@ -26,6 +31,26 @@ const tx = fn => { db.exec('BEGIN'); try { const r = fn(); db.exec('COMMIT'); re
 
 db.exec(`CREATE TABLE IF NOT EXISTS questions (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   text TEXT NOT NULL, focus TEXT NOT NULL, created_at INTEGER NOT NULL)`);
+
+/* One time only: copy the accounts from the GitHub backup (made on Render) into the online database. */
+if (ONLINE && require('./backup').enabled && !db.prepare("SELECT value FROM app_kv WHERE key = 'moved'").get()) {
+  const old = '/tmp/caremate-old.db';
+  require('./backup').restoreSync(old);
+  if (fs.existsSync(old)) {
+    const { DatabaseSync } = require('node:sqlite');
+    const from = new DatabaseSync(old);
+    for (const t of ['users', 'sessions', 'profiles', 'plans', 'daily_log', 'reminders', 'user_kv', 'payments', 'push_subs', 'app_kv', 'questions']) {
+      if (!from.prepare("SELECT 1 FROM sqlite_master WHERE name = ?").get(t)) continue;
+      for (const row of from.prepare('SELECT * FROM ' + t).all()) {
+        const cols = Object.keys(row);
+        db.prepare(`INSERT OR IGNORE INTO ${t} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).run(...cols.map(c => row[c]));
+      }
+    }
+    from.close();
+    db.prepare("INSERT OR IGNORE INTO app_kv (key, value) VALUES ('moved', ?)").run(new Date().toISOString());
+    console.log('[CareMate] Accounts copied from the GitHub backup to Turso.');
+  }
+}
 
 /* ---------- passwords ---------- */
 function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
