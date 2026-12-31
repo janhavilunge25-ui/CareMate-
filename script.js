@@ -1150,10 +1150,9 @@ const CareMatePlan = (function () {
     'butterfly': [630, 760],
     'evening': [640, 853],
     'shavasana': [560, 454], 'cobra': [560, 543], 'knees-to-chest': [560, 301], 'guided': [560, 716], 'triangle': [421, 760],
-    'vajrasana': [500, 760], 'easy-sit': [560, 706], 'lying-twist': [560, 243], 'cat-cow': [560, 598] };
-  /* these move on their own (name-move.webp); name-still.webp is shown when the device asks for less motion */
-  const MOVING = ['shavasana', 'cobra', 'knees-to-chest', 'guided', 'triangle', 'vajrasana', 'easy-sit', 'lying-twist', 'cat-cow'];
-  const photoFile = ph => 'photos/' + ph + (MOVING.includes(ph) ? (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? '-still' : '-move') : '') + '.webp';
+    'vajrasana': [500, 760], 'easy-sit': [560, 706], 'lying-twist': [560, 243], 'cat-cow': [560, 598], 'morning': [560, 649] };
+  /* every photo moves on its own (name-move.webp); name-still.webp is shown when the device asks for less motion */
+  const photoFile = ph => 'photos/' + ph + (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? '-still' : '-move') + '.webp';
   const POSE_PHOTO = { tadasana: 'mountain', vriksha: 'tree', utkata: 'chair', bhuj: 'cobra', setu: 'bridge', bala: 'child', ardha: 'spinal-twist',
     shava: 'shavasana', marj: 'cat-cow', paschim: 'forward-bend', sukha: 'easy-sit', trikona: 'triangle', vajra: 'vajrasana', supta: 'lying-twist', pawan: 'knees-to-chest', baddha: 'butterfly' };
   const photoFor = name => {                    // some variations of a pose have their own picture
@@ -1665,7 +1664,7 @@ const CareMatePlan = (function () {
     },
 
     meditation() {
-      const MED_PHOTO = { guided: 'guided', wind: 'evening' };       // the breathing card keeps its alternate-nostril drawing
+      const MED_PHOTO = { breath: 'morning', guided: 'guided', wind: 'evening' };
       const pic = (k, t, min) => MED_PHOTO[k]
         ? `<div class="cm-medpic photo vid" role="button" tabindex="0" aria-label="Start ${t}">${photoTag(MED_PHOTO[k], t, min, 'cm-pv')}<i class="cm-pplay fa-solid fa-play" aria-hidden="true"></i></div>`
         : `<div class="cm-medpic">${SCENE(k)}</div>`;
