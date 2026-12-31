@@ -11,7 +11,10 @@
 
   function tok() { try { return localStorage.getItem('careMateToken'); } catch (e) { return null; } }
   function call(method, path, body, token) {
-    return fetch(BASE + path, { method: method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (token || tok()) }, body: body ? JSON.stringify(body) : undefined, keepalive: true })
+    var t = token || tok(), headers = { 'Content-Type': 'application/json' };
+    if (!BASE) headers['X-CareMate-Web'] = '1';                                  // the login is in an HttpOnly cookie
+    if (t && t !== 'cookie') headers.Authorization = 'Bearer ' + t;
+    return fetch(BASE + path, { method: method, headers: headers, body: body ? JSON.stringify(body) : undefined, keepalive: true })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, status: r.status, data: d }; }); })
       .catch(function () { return { ok: false, offline: true, data: {} }; });
   }

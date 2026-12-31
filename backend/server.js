@@ -3,7 +3,7 @@
  * CareMate backend. Zero dependencies: Node 22.5+ only.
  *   npm start   ->  http://localhost:3000   (serves the website AND the /api routes)
  *
- * API (JSON in, JSON out; send  Authorization: Bearer <token>  on protected routes)
+ * API (JSON in, JSON out; send  Authorization: Bearer <token>  on protected routes; the website uses an HttpOnly cookie)
  *   POST   /api/register      { name, email, password }       -> { token, user, data }
  *   POST   /api/login         { email, password }             -> { token, user, data }
  *   POST   /api/logout                                        -> { ok }
@@ -28,8 +28,8 @@ const path = require('node:path');
 const store = require('./db');
 
 const PORT = +process.env.PORT || 3000;
-const SESSION_DAYS = +process.env.SESSION_DAYS || 365;
-const CORS_ORIGIN = process.env.CORS_ORIGIN || '*';          // tokens are sent in a header, not cookies
+const SESSION_DAYS = +process.env.SESSION_DAYS || 30;       // renewed while the person keeps using the app
+const CORS_ORIGIN = process.env.CORS_ORIGIN || '*';          // the website uses an HttpOnly cookie, which is never shared with other origins
 const SITE_ROOT = path.resolve(__dirname, '..');
 const MAX_BODY = 200 * 1024;
 /* Owner access: set ADMIN_EMAIL (comma separated for more than one) in Render > Environment. Only these accounts can open /admin.html data. */
@@ -57,20 +57,47 @@ function send(res, status, body, extra = {}) {
   res.end(json);
 }
 
+/* ---------- login cookie ----------
+   The website sends "X-CareMate-Web: 1" (the owner page sends "admin"). For it, the login token lives only in an
+   HttpOnly cookie that page scripts cannot read. Other sites cannot send this header, so they cannot use the cookie.
+   Without the header the API works with "Authorization: Bearer <token>" as before. */
+const COOKIE = 'cm_session', ADMIN_COOKIE = 'cm_admin', ADMIN_DAYS = 1;
+const webMode = req => { const v = req.headers['x-caremate-web']; return v === 'admin' ? 'admin' : v ? 'site' : ''; };
+function readCookie(req, name) {
+  const hit = String(req.headers.cookie || '').split(';').map(x => x.trim()).find(x => x.startsWith(name + '='));
+  const v = hit ? hit.slice(name.length + 1) : '';
+  return /^[a-f0-9]{64}$/.test(v) ? v : '';
+}
+function addCookie(req, res, name, value, maxAge) {
+  const secure = process.env.VERCEL || req.socket.encrypted || String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
+  const line = name + '=' + value + '; Path=/api; HttpOnly; SameSite=Strict' + (secure ? '; Secure' : '') + (maxAge === undefined ? '' : '; Max-Age=' + maxAge);
+  res.setHeader('Set-Cookie', [].concat(res.getHeader('Set-Cookie') || [], line));
+}
+const dropCookie = (req, res, name) => addCookie(req, res, name, '', 0);
+/* new session: cookie for the website, token in the JSON answer for everything else */
+function signIn(req, res, userId) {
+  const mode = webMode(req);
+  if (!mode) return { token: store.createSession(userId, SESSION_DAYS) };
+  const name = mode === 'admin' ? ADMIN_COOKIE : COOKIE, days = mode === 'admin' ? ADMIN_DAYS : SESSION_DAYS;
+  store.endSession(readCookie(req, name));                                    // the session this browser had before ends now
+  addCookie(req, res, name, store.createSession(userId, days), mode === 'admin' ? undefined : days * 86400);
+  return {};
+}
+
 function readJson(req) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
     req.on('data', c => { size += c.length; if (size > MAX_BODY) { reject(new HttpError(413, 'Request too large.')); req.destroy(); } else chunks.push(c); });
     req.on('end', () => {
       if (!chunks.length) return resolve({});
-      try { const v = JSON.parse(Buffer.concat(chunks).toString('utf8')); resolve(v && typeof v === 'object' ? v : {}); }
+      try { const v = JSON.parse(Buffer.concat(chunks).toString('utf8'), (k, x) => (k === 'toString' || k === 'valueOf' || k === '__proto__') ? undefined : x); resolve(v && typeof v === 'object' ? v : {}); }
       catch (e) { reject(new HttpError(400, 'Body must be valid JSON.')); }
     });
     req.on('error', reject);
   });
 }
 
-/* login/register brute-force guard: 10 tries per 15 minutes per IP */
+/* brute-force guard: 10 tries per 15 minutes per IP */
 const THROTTLE_MAX = +process.env.THROTTLE_MAX || 10;
 const hits = new Map();
 function throttle(ip) {
@@ -79,6 +106,10 @@ function throttle(ip) {
   list.push(now); hits.set(ip, list);
 }
 setInterval(() => { const now = Date.now(); for (const [k, v] of hits) if (!v.some(t => now - t < 15 * 60e3)) hits.delete(k); }, 10 * 60e3).unref();
+/* login, register and password routes: the same limit, counted in the database (the IP is stored only as a hash) */
+function authThrottle(ip) {
+  if (!store.allowHit('auth:' + sha256(ip), THROTTLE_MAX, 15 * 60e3)) bad('Too many attempts. Please wait a few minutes and try again.', 429);
+}
 
 /* ---------- validation ---------- */
 const gmailOk = v => typeof v === 'string' && v.length <= 254 && /^[a-z0-9._%+-]+@gmail\.com$/i.test(v);
@@ -96,6 +127,7 @@ function whoIs(b, register) {
 const emailOk = v => typeof v === 'string' && v.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 const int = (v, min, max) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : 0; };
 const dayOk = d => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d + 'T00:00:00Z'));
+const dayNear = d => Math.abs(+d.slice(0, 4) - new Date().getFullYear()) <= 2;   // nobody can fill the database with made-up years
 const cleanDay = v => ({ water: int(v && v.water, 0, 40), meals: int(v && v.meals, 0, 10), yoga: int(v && v.yoga, 0, 1), calm: int(v && v.calm, 0, 1) });
 const GOALS = ['diet', 'yoga', 'meditation', 'dietitian'];
 
@@ -170,11 +202,8 @@ Rules you always follow:
 - If the question is not about health or wellness, kindly steer back to wellness topics.
 - Reply ONLY as JSON, no other text: {"reply":"...","follow_ups":["..."]} with 0 to 3 follow_ups. Each follow-up is under 8 words and is something the user could tap to say next.`;
 
-const chatHits = new Map();                                   // per user: max 30 messages an hour
-function chatThrottle(uid) {
-  const now = Date.now(), list = (chatHits.get(uid) || []).filter(t => now - t < 3600e3);
-  if (list.length >= 30) bad('You have reached the hourly chat limit. Please try again a little later.', 429);
-  list.push(now); chatHits.set(uid, list);
+function chatThrottle(uid) {                                    // per user: max 30 messages an hour (the AI costs money)
+  if (!store.allowHit('chat:' + uid, 30, 3600e3)) bad('You have reached the hourly chat limit. Please try again a little later.', 429);
 }
 const clip = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
 
@@ -210,48 +239,47 @@ async function chat(uid, body) {
 
 
 /* ---------- password reset (6-digit code sent by email) ----------
-   Email is sent through EmailJS (the same account the Contact form uses). In Render > Environment set:
-     EMAILJS_RESET_TEMPLATE_ID (required). Optional: EMAILJS_SERVICE_ID, EMAILJS_PUBLIC_KEY (default to the Contact form's), EMAILJS_PRIVATE_KEY.
-   In EmailJS > Account > Security tick "Allow EmailJS API for non-browser applications".
-   The template can use {{to_email}}, {{to_name}}, {{code}} and {{minutes}}. */
+   All email goes through EmailJS from the server, so no EmailJS key is ever sent to the browser. Set in Vercel > Environment Variables:
+     EMAILJS_PUBLIC_KEY, EMAILJS_PRIVATE_KEY, EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID
+   Optional: EMAILJS_RESET_TEMPLATE_ID (a separate template for reset codes), EMAILJS_ASK_TEMPLATE_ID, CONTACT_EMAIL, DIETITIAN_EMAIL.
+   The template's "To Email" must be {{to_email}}. It can also use {{to_name}}, {{code}}, {{minutes}}, {{subject}} and {{message}}. */
 const crypto = require('node:crypto');
 /* password reset codes are kept in the database, so they still work when the next request reaches another server */
 const resets = {                                            // email -> { hash, exp, tries }
-  get: email => { const r = store.rawDb.prepare('SELECT value FROM app_kv WHERE key = ?').get('reset:' + email); return r && JSON.parse(r.value); },
+  /* counts one try and returns the code record, in a single SQL step */
+  attempt: email => { const r = store.rawDb.prepare("UPDATE app_kv SET value = json_set(value, '$.tries', json_extract(value, '$.tries') + 1) WHERE key = ? RETURNING value").all('reset:' + email)[0]; return r && JSON.parse(r.value); },
+  /* true only for the one request that really removed the code, so a code works once */
+  use: email => Number(store.rawDb.prepare('DELETE FROM app_kv WHERE key = ?').run('reset:' + email).changes) === 1,
   set: (email, v) => store.rawDb.prepare('INSERT INTO app_kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run('reset:' + email, JSON.stringify(v)),
   delete: email => store.rawDb.prepare('DELETE FROM app_kv WHERE key = ?').run('reset:' + email)
 };
 const RESET_MIN = 15;
+const CODES_PER_HOUR = 5;                                                     // per email, however many devices ask
+const FORGOT_MS = process.env.FORGOT_MS === undefined ? 2500 : +process.env.FORGOT_MS;   // answer after the same time either way
 const sha256 = x => crypto.createHash('sha256').update(x).digest('hex');
-async function sendResetEmail(user, code) {
+const mailReady = () => !!(process.env.EMAILJS_PUBLIC_KEY && process.env.EMAILJS_SERVICE_ID && (process.env.EMAILJS_TEMPLATE_ID || process.env.EMAILJS_RESET_TEMPLATE_ID));
+async function sendMail(what, template, params) {
   const e = process.env;
-  /* Uses EMAILJS_RESET_TEMPLATE_ID if you made a special template; otherwise reuses the Contact form's template
-     (its "To Email" must be {{to_email}} in EmailJS so the code goes to the user). */
-  const tpl = e.EMAILJS_RESET_TEMPLATE_ID || 'template_7n6qpik';
-  const text = 'Your CareMate password reset code is ' + code + '. It works for ' + RESET_MIN + ' minutes. If you did not ask for this, you can ignore this email.';
-  const payload = { service_id: e.EMAILJS_SERVICE_ID || 'service_4h46t3y', template_id: tpl, user_id: e.EMAILJS_PUBLIC_KEY || 'MG6nTVi7clYTBAYfh',
-    template_params: { to_email: user.email, to_name: user.name, code, minutes: RESET_MIN,
-      from_name: 'CareMate', name: 'CareMate', user_name: 'CareMate', topic: 'Password reset', title: 'Password reset',
-      subject: 'Your CareMate password reset code', message: text } };
+  if (!mailReady()) { console.log('[CareMate] Email is not set up: add EMAILJS_PUBLIC_KEY, EMAILJS_SERVICE_ID and EMAILJS_TEMPLATE_ID.'); throw new Error('email not set up'); }
+  const payload = { service_id: e.EMAILJS_SERVICE_ID, template_id: template || e.EMAILJS_TEMPLATE_ID || e.EMAILJS_RESET_TEMPLATE_ID, user_id: e.EMAILJS_PUBLIC_KEY, template_params: params };
   if (e.EMAILJS_PRIVATE_KEY) payload.accessToken = e.EMAILJS_PRIVATE_KEY;
-  const r = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
-    method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(15000), body: JSON.stringify(payload)
-  });
-  if (!r.ok) { console.log('[CareMate] EmailJS refused the reset email: ' + r.status + ' ' + (await r.text().catch(() => ''))); throw new Error('EmailJS ' + r.status); }
-  return true;
+  const r = await fetch('https://api.emailjs.com/api/v1.0/email/send', { method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(15000), body: JSON.stringify(payload) });
+  if (!r.ok) { console.log('[CareMate] EmailJS refused the ' + what + ' email: ' + r.status + ' ' + (await r.text().catch(() => ''))); throw new Error('EmailJS ' + r.status); }
+}
+async function sendResetEmail(user, code) {
+  const text = 'Your CareMate password reset code is ' + code + '. It works for ' + RESET_MIN + ' minutes. If you did not ask for this, you can ignore this email.';
+  await sendMail('reset', process.env.EMAILJS_RESET_TEMPLATE_ID, { to_email: user.email, to_name: user.name, code, minutes: RESET_MIN,
+    from_name: 'CareMate', name: 'CareMate', user_name: 'CareMate', topic: 'Password reset', title: 'Password reset',
+    subject: 'Your CareMate password reset code', message: text });
 }
 
-/* "Ask our dietitian": the question is emailed to her (same EmailJS template as the Contact form / reset code) */
+/* "Ask our dietitian": the question is emailed to her */
 async function sendAskEmail(user, who, focus, question) {
   const e = process.env, to = e.DIETITIAN_EMAIL || 'caremate92@gmail.com';
   const contact = isPhoneAcct(user.email) ? 'Phone: +' + user.email.slice(0, 12) : 'Email: ' + user.email;
   const text = 'New question from a CareMate user\n\nName: ' + who + '\n' + contact + '\nFocus area: ' + focus + '\n\n' + question;
-  const payload = { service_id: e.EMAILJS_SERVICE_ID || 'service_4h46t3y', template_id: e.EMAILJS_ASK_TEMPLATE_ID || e.EMAILJS_RESET_TEMPLATE_ID || 'template_7n6qpik', user_id: e.EMAILJS_PUBLIC_KEY || 'MG6nTVi7clYTBAYfh',
-    template_params: { to_email: to, to_name: 'Dhanashree', reply_to: isPhoneAcct(user.email) ? to : user.email, from_name: who, name: who, user_name: who, email: isPhoneAcct(user.email) ? '' : user.email,
-      topic: 'Question from CareMate', title: 'Question from CareMate', subject: 'Question from CareMate: ' + who, message: text } };
-  if (e.EMAILJS_PRIVATE_KEY) payload.accessToken = e.EMAILJS_PRIVATE_KEY;
-  const r = await fetch('https://api.emailjs.com/api/v1.0/email/send', { method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(15000), body: JSON.stringify(payload) });
-  if (!r.ok) { console.log('[CareMate] EmailJS refused the dietitian email: ' + r.status + ' ' + (await r.text().catch(() => ''))); throw new Error('EmailJS ' + r.status); }
+  await sendMail('dietitian', e.EMAILJS_ASK_TEMPLATE_ID, { to_email: to, to_name: 'Dhanashree', reply_to: isPhoneAcct(user.email) ? to : user.email, from_name: who, name: who, user_name: who, email: isPhoneAcct(user.email) ? '' : user.email,
+    topic: 'Question from CareMate', title: 'Question from CareMate', subject: 'Question from CareMate: ' + who, message: text });
 }
 
 /* Subscribers and the owner may always ask; a free-trial user gets FREE_QUESTIONS (set it to 0 to switch this off). */
@@ -271,41 +299,64 @@ async function razorpay(pathname, body) {
   return r.json();
 }
 
+const DUMMY = (() => { const salt = '00'.repeat(16); return { salt, hash: store.hasArgon ? 'argon2id$m=19456,t=2,p=1$' + '0'.repeat(64) : '0'.repeat(128) }; })();
+store.capSessions(SESSION_DAYS);                              // older 365-day sessions now end within SESSION_DAYS
+
 /* ---------- routes ---------- */
 async function api(req, res, url) {
   const route = req.method + ' ' + url.pathname.replace(/\/+$/, '');
   const ip = (process.env.VERCEL && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress || 'x';
-  const header = req.headers.authorization || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  const header = req.headers.authorization || '', mode = webMode(req);
+  const bearer = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  const adminCookie = mode === 'admin' ? readCookie(req, ADMIN_COOKIE) : '';
+  const cookie = mode ? adminCookie || readCookie(req, COOKIE) : '';
+  const token = bearer || cookie;
   const authed = () => {
     const u = store.userFromToken(token) || bad('Please log in again.', 401);
+    /* keep people who use the app signed in: push the expiry forward once half of it has passed */
+    if (!bearer && !adminCookie && store.sessionExpiry(token) - Date.now() < SESSION_DAYS * DAY / 2) {
+      store.setSessionExpiry(token, Date.now() + SESSION_DAYS * DAY);
+      addCookie(req, res, COOKIE, token, SESSION_DAYS * 86400);
+    }
     if (u.blocked && !isAdmin(u)) bad(BLOCKED_MSG, 403, 'blocked');          // a blocked user is stopped on every request, even with an old session
     return u;
   };
 
-  if (route === 'GET /api/health') return send(res, 200, { ok: true });
+  if (route === 'GET /api/health') return send(res, 200, { ok: true, passwords: store.hasArgon ? 'argon2id' : 'scrypt', email: mailReady() });
+
+  /* one time, for people already logged in: move the token from the old browser storage into the cookie */
+  if (route === 'POST /api/session') {
+    if (mode !== 'site' || !bearer || !store.userFromToken(bearer)) bad('Please log in again.', 401);
+    store.setSessionExpiry(bearer, Date.now() + SESSION_DAYS * DAY);
+    addCookie(req, res, COOKIE, bearer, SESSION_DAYS * 86400);
+    return send(res, 200, { ok: true });
+  }
 
   if (route === 'POST /api/register') {
-    throttle(ip);
+    authThrottle(ip);
     const b = await readJson(req), name = String(b.name || '').trim(), pw = String(b.password || '');
     const who = whoIs(b, true), email = who.key;
     if (name.length < 2 || name.length > 80) bad('Please enter your name.');
     if (who.err) bad(who.err);
+    /* a stranger must not be able to create the owner account. Create it with ADMIN_RESET_PASSWORD (see README). */
+    if (ADMIN_EMAILS.includes(email) && process.env.ADMIN_SIGNUP !== '1' && !store.findByEmail(email)) bad('This email cannot be used to register.', 403, 'owner_email');
     if (pw.length < 6 || pw.length > 128) bad('Password must be at least 6 characters.');
     if (store.findByEmail(email)) bad('An account with this ' + (who.phone ? 'phone number' : 'email') + ' already exists. Try logging in.', 409);
     const id = store.createUser(name, email, pw);
-    return send(res, 201, { token: store.createSession(id, SESSION_DAYS), user: publicUser(store.findById(id)), data: snapshot(id) });
+    return send(res, 201, Object.assign(signIn(req, res, id), { user: publicUser(store.findById(id)), data: snapshot(id) }));
   }
 
   if (route === 'POST /api/login') {
-    throttle(ip);
+    authThrottle(ip);
     const b = await readJson(req), pw = String(b.password || '');
     const who = whoIs(b, false);
     const u = !who.err && pw ? store.findByEmail(who.key) : null;
+    if (!u && pw) store.verifyPassword(pw, DUMMY.salt, DUMMY.hash);            // unknown accounts take as long as wrong passwords
     if (!u || !store.verifyPassword(pw, u.salt, u.password_hash)) bad('Incorrect ' + (b.phone ? 'phone number' : 'email') + ' or password.', 401);
     if (u.blocked && !isAdmin(u)) bad(BLOCKED_MSG, 403, 'blocked');
+    if (store.needsRehash(u.password_hash)) store.upgradeHash(u.id, pw);      // old scrypt hash -> Argon2id
     store.touchLogin(u.id);
-    return send(res, 200, { token: store.createSession(u.id, SESSION_DAYS), user: publicUser(store.findById(u.id)), data: snapshot(u.id) });
+    return send(res, 200, Object.assign(signIn(req, res, u.id), { user: publicUser(store.findById(u.id)), data: snapshot(u.id) }));
   }
 
   if (route === 'POST /api/ask') {
@@ -313,17 +364,9 @@ async function api(req, res, url) {
     if (!mayAsk(u)) bad('Please take a subscription to contact the dietitian.', 403, 'subscribe_first');
     const b = await readJson(req), q = String(b.question || '').trim().slice(0, 500), who = String(b.name || u.name || 'CareMate user').trim().slice(0, 80), focus = String(b.focus || 'general wellness').slice(0, 60);
     if (q.length < 5) bad('Please type your question first.');
+    if (!store.allowHit('ask:' + u.id, 10, 3600e3)) bad('Too many messages. Please try again in an hour.', 429);
     try { await sendAskEmail(u, who, focus, q); } catch (e) { bad('We could not send your message right now. Please try again in a few minutes.', 502); }
     store.addQuestion(u.id, q, focus);
-    return send(res, 200, { ok: true });
-  }
-
-  /* the page emailed the question itself (server email failed): keep it in the history */
-  if (route === 'POST /api/ask/record') {
-    const u = authed(); throttle(ip);
-    if (!mayAsk(u)) bad('Please take a subscription to contact the dietitian.', 403, 'subscribe_first');
-    const b = await readJson(req), q = String(b.question || '').trim().slice(0, 500);
-    if (q.length >= 5) store.addQuestion(u.id, q, String(b.focus || 'general wellness').slice(0, 60));
     return send(res, 200, { ok: true });
   }
 
@@ -332,44 +375,67 @@ async function api(req, res, url) {
     return send(res, 200, { list: store.userQuestions(u.id), canAsk: mayAsk(u), trial: access(u).state === 'trial' });
   }
 
+  /* Contact form on the home page. Anyone may use it, so it is strictly limited. The receiver is fixed here. */
+  if (route === 'POST /api/contact') {
+    const b = await readJson(req), line = (v, n) => clip(v, n);
+    const name = line(b.name, 80), email = line(b.email, 254), topic = line(b.topic, 60) || 'General question', message = String(b.message || '').trim().slice(0, 2000);
+    if (b.website) return send(res, 200, { ok: true });                        // hidden spam trap
+    if (name.length < 2 || !emailOk(email) || message.length < 10) bad('Please fill in your name, email and a message of at least 10 characters.');
+    if (!store.allowHit('contact:' + sha256(ip), 5, 3600e3) || !store.allowHit('contact:all', 100, 864e5)) bad('Too many messages. Please try again later.', 429);
+    try {
+      await sendMail('contact', '', { from_name: name, name, user_name: name, from_email: email, email, user_email: email, reply_to: email,
+        topic, title: topic, subject: 'CareMate contact: ' + topic, message, to_email: process.env.CONTACT_EMAIL || 'caremate92@gmail.com', to_name: 'CareMate Team' });
+    } catch (e) { bad('We could not send your message right now. Please try again, or email us at caremate92@gmail.com.', 502); }
+    return send(res, 200, { ok: true });
+  }
+
   if (route === 'POST /api/forgot') {
-    throttle(ip);
+    authThrottle(ip);
     const b = await readJson(req), email = String(b.email || '').trim().toLowerCase();
     if (!emailOk(email) || isPhoneAcct(email)) bad('Password reset works with a Gmail account. Phone-number accounts cannot receive reset emails yet.');
-    const u = store.findByEmail(email);
-    if (!u) bad('No account was found for this email. Check the spelling, or register again.', 404);
-    {
+    const started = Date.now(), u = store.findByEmail(email);
+    /* The answer is the same whether or not the account exists. Problems are written to the server log only. */
+    if (u && store.allowHit('code:' + sha256(email), CODES_PER_HOUR, 3600e3)) {
       const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
       resets.set(email, { hash: sha256(email + ':' + code), exp: Date.now() + RESET_MIN * 60e3, tries: 0 });
-      try { if (!(await sendResetEmail(u, code)) && process.env.DEV_RESET_LOG !== '1') bad('Password reset email is not set up on this server yet. Please contact the CareMate team.', 503); }
-      catch (e) { if (e instanceof HttpError) throw e; resets.delete(email); bad('We could not send the email right now. Please try again in a few minutes.', 502); }
+      try { await sendResetEmail(u, code); }
+      catch (e) { resets.use(email); console.log('[CareMate] Reset email not sent: ' + e.message); }
     }
+    await new Promise(done => setTimeout(done, Math.max(0, FORGOT_MS - (Date.now() - started))));
     return send(res, 200, { ok: true });
   }
 
   if (route === 'POST /api/reset') {
-    throttle(ip);
+    authThrottle(ip);
     const b = await readJson(req), email = String(b.email || '').trim().toLowerCase(), code = String(b.code || '').trim(), pw = String(b.password || '');
     if (pw.length < 6 || pw.length > 128) bad('Password must be at least 6 characters.');
-    const r = resets.get(email), u = r && store.findByEmail(email);
-    if (!r || !u || r.exp < Date.now()) { resets.delete(email); bad('That code has expired. Please ask for a new one.', 400); }
-    r.tries++; resets.set(email, r);
-    if (r.tries > 5) { resets.delete(email); bad('Too many wrong codes. Please ask for a new one.', 429); }
+    const r = resets.attempt(email), u = r && store.findByEmail(email);
+    if (!r || !u || r.exp < Date.now()) { resets.use(email); bad('That code has expired. Please ask for a new one.', 400); }
+    if (r.tries > 5) { resets.use(email); bad('Too many wrong codes. Please ask for a new one.', 429); }
     const a = Buffer.from(sha256(email + ':' + code)), c = Buffer.from(r.hash);
     if (a.length !== c.length || !crypto.timingSafeEqual(a, c)) bad('That code is not correct.', 400);
-    resets.delete(email);
+    if (!resets.use(email)) bad('That code has expired. Please ask for a new one.', 400);
     store.setPassword(u.id, pw);
+    dropCookie(req, res, COOKIE);
     return send(res, 200, { ok: true });
   }
 
   /* Vercel has no always-running timer: a free cron service calls this every minute to send phone reminders */
   if (route === 'GET /api/cron/push') {
-    if (!process.env.CRON_SECRET || url.searchParams.get('key') !== process.env.CRON_SECRET) bad('Not allowed.', 403);
+    /* better: send the header "Authorization: Bearer CRON_SECRET", so the secret does not appear in request logs */
+    const want = process.env.CRON_SECRET, got = bearer || url.searchParams.get('key') || '';
+    if (!want || !crypto.timingSafeEqual(Buffer.from(sha256(got)), Buffer.from(sha256(want)))) bad('Not allowed.', 403);
     await push.tick(remindable);
     return send(res, 200, { ok: true });
   }
 
-  if (route === 'POST /api/logout') { store.endSession(token); return send(res, 200, { ok: true }); }
+  if (route === 'POST /api/logout') {
+    const b = await readJson(req);
+    store.endSession(bearer);
+    if (mode === 'site' || (mode === 'admin' && (b.all || !adminCookie))) { store.endSession(readCookie(req, COOKIE)); dropCookie(req, res, COOKIE); }
+    if (mode === 'admin' || b.all) { store.endSession(readCookie(req, ADMIN_COOKIE)); dropCookie(req, res, ADMIN_COOKIE); }
+    return send(res, 200, { ok: true });
+  }
 
   /* everything below needs a valid token */
   if (!url.pathname.startsWith('/api/')) bad('Not found.', 404);
@@ -419,7 +485,7 @@ async function api(req, res, url) {
   }
 
   if (route === 'POST /api/change-password') {
-    throttle(ip);
+    authThrottle(ip);
     const b = await readJson(req), cur = String(b.current || ''), pw = String(b.password || '');
     const full = store.findByEmail(user.email);
     if (!full || !store.verifyPassword(cur, full.salt, full.password_hash)) bad('Your current password is not correct.', 401);
@@ -429,12 +495,16 @@ async function api(req, res, url) {
     return send(res, 200, { ok: true });
   }
 
+  if (route === 'GET /api/dietitian/contact') {                  // phone, WhatsApp, email and visiting card
+    if (!['active', 'admin'].includes(access(user).state)) bad('Please take a subscription to contact the dietitian.', 403, 'subscribe_first');
+    return send(res, 200, require('./dietitian'));
+  }
   if (route === 'GET /api/me') return send(res, 200, { user: publicUser(user) });
   if (route === 'GET /api/subscription') return send(res, 200, { access: access(user), plans: PLANS, trialDays: TRIAL_DAYS, razorpayKey: rzpKey(), payments: store.userPayments(uid),
     pay: { upiId: process.env.UPI_ID || '9561101480@ybl', payee: process.env.UPI_NAME || 'CareMate' } });
   if (route === 'POST /api/subscription/order') {
     throttle(ip);
-    const b = await readJson(req), plan = PLANS[b.plan];
+    const b = await readJson(req), plan = Object.hasOwn(PLANS, b.plan) ? PLANS[b.plan] : null;
     if (!rzpKey()) bad('Online payment is not set up yet.', 503);
     if (!plan) bad('Please choose a plan.');
     let order;
@@ -446,13 +516,13 @@ async function api(req, res, url) {
     throttle(ip);
     const b = await readJson(req), oid = String(b.razorpay_order_id || ''), pid = String(b.razorpay_payment_id || '');
     if (!rzpKey() || !/^order_\w+$/.test(oid) || !/^pay_\w+$/.test(pid)) bad('Payment could not be verified.');
-    const want = require('node:crypto').createHmac('sha256', process.env.RAZORPAY_KEY_SECRET).update(oid + '|' + pid).digest('hex');
-    if (want !== String(b.razorpay_signature || '')) bad('Payment could not be verified.');
+    const want = crypto.createHmac('sha256', process.env.RAZORPAY_KEY_SECRET).update(oid + '|' + pid).digest('hex');
+    if (!crypto.timingSafeEqual(Buffer.from(sha256(want)), Buffer.from(sha256(String(b.razorpay_signature || ''))))) bad('Payment could not be verified.');
     let order;
     try { order = await razorpay('/orders/' + oid); } catch (e) { bad('We could not confirm the payment yet. Please contact CareMate with payment ID ' + pid + '.', 502); }
     const plan = order.notes && PLANS[order.notes.plan];
     if (order.status !== 'paid' || !plan || order.notes.user !== String(uid) || order.amount !== plan.price * 100) bad('We could not confirm the payment yet. Please contact CareMate with payment ID ' + pid + '.');
-    if (!store.hasPaymentRef(pid)) {                       // the same payment can never be counted twice
+    if (!store.hasPaymentRef(pid) && store.allowHit('rzp:' + pid, 1, 864e5)) {   // the same payment can never be counted twice
       store.decidePayment(store.addPayment(uid, order.notes.plan, plan.price, plan.days, pid), 'approved');
       store.setSubUntil(uid, Math.max(Date.now(), store.findById(uid).sub_until || 0) + plan.days * DAY);
     }
@@ -460,10 +530,11 @@ async function api(req, res, url) {
   }
   if (route === 'POST /api/subscription/claim') {
     throttle(ip);
-    const b = await readJson(req), plan = PLANS[b.plan], ref = String(b.reference || '').trim();
+    const b = await readJson(req), plan = Object.hasOwn(PLANS, b.plan) ? PLANS[b.plan] : null, ref = String(b.reference || '').trim();
     if (!plan) bad('Please choose a plan.');
     if (!/^[A-Za-z0-9-]{6,30}$/.test(ref)) bad('Enter the payment reference (UTR / transaction ID) shown in your payment app, 6 to 30 letters or digits.');
     if (store.hasPendingPayment(uid)) bad('You already have a payment waiting for approval. We will activate it soon.', 409);
+    if (store.refInUse(ref)) bad('This payment reference was already used. Please check it, or contact CareMate.', 409);
     store.addPayment(uid, b.plan, plan.price, plan.days, ref);
     return send(res, 201, { ok: true });
   }
@@ -473,6 +544,7 @@ async function api(req, res, url) {
   if (route === 'PUT /api/profile') {
     const b = await readJson(req);
     if (Array.isArray(b)) bad('Profile must be an object.');
+    if (JSON.stringify(b).length > 20000) bad('Profile is too long.', 413);
     store.setProfile(uid, b);
     if (Array.isArray(b.goals)) store.setPlan(uid, b.goals.filter(g => GOALS.includes(g)));
     return send(res, 200, { ok: true });
@@ -494,13 +566,13 @@ async function api(req, res, url) {
   if (route === 'PUT /api/log') {
     const b = await readJson(req), entries = Object.entries(b.log || {});
     if (entries.length > 400) bad('Too many days in one request.');
-    const days = entries.filter(([d]) => dayOk(d)).map(([d, v]) => [d, cleanDay(v)]);
+    const days = entries.filter(([d]) => dayOk(d) && dayNear(d)).map(([d, v]) => [d, cleanDay(v)]);
     store.setDays(uid, days);
     return send(res, 200, { ok: true, saved: days.length });
   }
   const one = req.method === 'PUT' && url.pathname.match(/^\/api\/log\/(\d{4}-\d{2}-\d{2})$/);
   if (one) {
-    if (!dayOk(one[1])) bad('Invalid date.');
+    if (!dayOk(one[1]) || !dayNear(one[1])) bad('Invalid date.');
     const v = cleanDay(await readJson(req)); store.setDays(uid, [[one[1], v]]);
     return send(res, 200, { ok: true, day: one[1], entry: v });
   }
@@ -512,7 +584,7 @@ async function api(req, res, url) {
   if (route === 'GET /api/reminders') return send(res, 200, { reminders: store.getReminders(uid) });
   if (route === 'PUT /api/reminders') {
     const b = await readJson(req);
-    if (!Array.isArray(b.reminders) || b.reminders.length > 100) bad('reminders must be a list of up to 100.');
+    if (!Array.isArray(b.reminders) || b.reminders.length > 100 || JSON.stringify(b.reminders).length > 20000) bad('reminders must be a list of up to 100.');
     store.setReminders(uid, b.reminders);
     return send(res, 200, { ok: true });
   }
@@ -523,6 +595,7 @@ async function api(req, res, url) {
     const b = await readJson(req);
     if (!push.validSub(b.subscription)) bad('This device could not be registered for background reminders.');
     push.save(uid, b.subscription, b.tz);
+    store.trimPushSubs(uid);                                                  // at most 10 devices per person
     return send(res, 200, { ok: true });
   }
   if (route === 'POST /api/push/unsubscribe') { const b = await readJson(req); if (typeof b.endpoint === 'string') push.remove(uid, b.endpoint); return send(res, 200, { ok: true }); }
@@ -533,10 +606,10 @@ async function api(req, res, url) {
   }
 
   const kv = req.method === 'PUT' && url.pathname.match(/^\/api\/kv\/([A-Za-z0-9_-]{1,40})$/);
-  if (kv) { const b = await readJson(req); store.setKv(uid, kv[1], String(b.value ?? '').slice(0, 2000)); return send(res, 200, { ok: true }); }
+  if (kv) { const b = await readJson(req); if (store.kvFull(uid, kv[1])) bad('Too much saved data.', 413); store.setKv(uid, kv[1], String(b.value ?? '').slice(0, 2000)); return send(res, 200, { ok: true }); }
 
-  if (route === 'DELETE /api/data') { store.wipeData(uid); store.endAllSessions(uid); return send(res, 200, { ok: true }); }   // permanent: data gone, every device signed out
-  if (route === 'DELETE /api/me') { store.deleteUser(uid); return send(res, 200, { ok: true }); }
+  if (route === 'DELETE /api/data') { store.wipeData(uid); store.endAllSessions(uid); if (mode) dropCookie(req, res, COOKIE); return send(res, 200, { ok: true }); }   // permanent: data gone, every device signed out
+  if (route === 'DELETE /api/me') { store.deleteUser(uid); if (mode) dropCookie(req, res, COOKIE); return send(res, 200, { ok: true }); }
 
   bad('Not found.', 404);
 }
@@ -551,6 +624,7 @@ const fileCache = new Map();          // path -> { mtime, size, raw, br, gz, eta
 function serveStatic(req, res, url) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { error: 'Method not allowed.' });
   let rel; try { rel = decodeURIComponent(url.pathname); } catch (e) { return send(res, 400, { error: 'Bad path.' }); }
+  if (rel.includes('\0')) return send(res, 400, { error: 'Bad path.' });
   if (rel.endsWith('/')) rel += 'index.html';
   const file = path.resolve(SITE_ROOT, '.' + rel);
   const inside = file.startsWith(SITE_ROOT + path.sep);

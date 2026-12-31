@@ -27,10 +27,10 @@ The free plan sleeps when idle (slow first load) and its disk is erased on redep
 (set `DB_PATH` to a path on that disk) so user accounts are kept.
 
 ## Forgot password (email code)
-`POST /api/forgot`, `POST /api/reset` and `POST /api/change-password` are included. The code is emailed with the same EmailJS account as the Contact form. One-time EmailJS setup:
-1. Account > Security: tick "Allow EmailJS API for non-browser applications".
-2. Email Templates > the Contact template (`template_7n6qpik`) > Settings: set **To Email** to `{{to_email}}` (the Contact form already sends this field, so it keeps working).
-Optional: make a separate template and set `EMAILJS_RESET_TEMPLATE_ID` in Render (also `EMAILJS_SERVICE_ID`, `EMAILJS_PUBLIC_KEY`, `EMAILJS_PRIVATE_KEY`).
+`POST /api/forgot`, `POST /api/reset` and `POST /api/change-password` are included. All email (reset code, contact form, dietitian question) is sent by the server with EmailJS. Setup:
+1. EmailJS > Account: copy the Public Key and Private Key. In Security, allow API requests from non-browser applications and require the private key.
+2. Email Template > Settings: set **To Email** to `{{to_email}}`.
+3. Vercel > Environment Variables: `EMAILJS_PUBLIC_KEY`, `EMAILJS_PRIVATE_KEY`, `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`. Optional: `EMAILJS_RESET_TEMPLATE_ID`.
 
 ## Forgot the admin password
 Render > Environment: set `ADMIN_RESET_PASSWORD` to a new password (6+ characters). Your email must already be in `ADMIN_EMAIL`.
@@ -93,3 +93,11 @@ Files used: `vercel.json`, `api/index.js`, `backend/turso.js`. Keep `package.jso
 Vercel variables: `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `NODEJS_HELPERS=0`, plus the ones you had on Render.
 Keep `BACKUP_GITHUB_REPO` and `BACKUP_GITHUB_TOKEN` for the first start only, to copy existing accounts.
 Phone reminders: set `CRON_SECRET` and call `/api/cron/push?key=YOUR_SECRET` every minute from a cron service.
+
+## Security notes
+- Passwords: Argon2id (needs Node 24.7+, set in package.json). Check /api/health: it should say "argon2id".
+- Website login is an HttpOnly cookie (30 days, renewed while used; owner page 1 day). API clients can still use a Bearer token.
+- Forgot password gives the same answer for every email. If no email arrives, look in the server logs.
+- Secrets belong only in environment variables. Never commit a .env file.
+- Cron: better send the header "Authorization: Bearer CRON_SECRET" than ?key= in the address.
+- Owner account: registering with the ADMIN_EMAIL address is blocked. To create it, set ADMIN_RESET_PASSWORD once, redeploy, log in, then delete that variable.

@@ -185,7 +185,8 @@ tr.isblocked td{opacity:.62}
 
   async function api(path, opts) {
     opts = opts || {}; var h = { 'Content-Type': 'application/json' };
-    if (tok()) h.Authorization = 'Bearer ' + tok();
+    h['X-CareMate-Web'] = 'admin';                                        // login is kept in an HttpOnly cookie
+    if (tok() && tok() !== 'cookie') h.Authorization = 'Bearer ' + tok();
     var r;
     try { r = await fetch(path, { method: opts.method || 'GET', headers: h, body: opts.body ? JSON.stringify(opts.body) : undefined }); }
     catch (x) { var n = new Error('Cannot reach the server. Check your internet and try again.'); n.status = 0; throw n; }
@@ -209,8 +210,8 @@ tr.isblocked td{opacity:.62}
     e.preventDefault(); $('err').textContent = ''; busy($('go'), true);
     try {
       var d = await api('/api/login', { method: 'POST', body: { email: $('em').value.trim(), password: $('pw').value } });
-      if (!d.user || !d.user.admin) { try { await fetch('/api/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + d.token } }); } catch (x) {} throw new Error('This account is not the CareMate owner account.'); }
-      sessionStorage.setItem(TOKEN, d.token); mail = d.user.email; $('pw').value = ''; await load();
+      if (!d.user || !d.user.admin) { try { await fetch('/api/logout', { method: 'POST', headers: { 'X-CareMate-Web': 'admin' } }); } catch (x) {} throw new Error('This account is not the CareMate owner account.'); }
+      sessionStorage.setItem(TOKEN, d.token || 'cookie'); mail = d.user.email; $('pw').value = ''; await load();
     } catch (x) { $('err').textContent = x.message; }
     busy($('go'), false, 'Sign in');
   });
@@ -351,7 +352,7 @@ tr.isblocked td{opacity:.62}
   /* ---------- toolbar ---------- */
   $('q').addEventListener('input', draw); $('sort').addEventListener('change', draw); $('filter').addEventListener('change', draw); $('reload').addEventListener('click', load);
   $('back').addEventListener('click', function () { if (/^#u/.test(location.hash)) history.back(); else show('listBox'); });
-  $('out').addEventListener('click', async function () { try { await api('/api/logout', { method: 'POST' }); } catch (x) {} signedOut('', true); location.replace('index.html'); });
+  $('out').addEventListener('click', async function () { try { await api('/api/logout', { method: 'POST', body: { all: true } }); } catch (x) {} signedOut('', true); location.replace('index.html'); });
   function cell(v) { v = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }   /* quotes + blocks spreadsheet formula injection */
   $('csv').addEventListener('click', function () {
     var head = ['Name', 'Email', 'Status', 'Access ends', 'Age', 'Gender', 'Focus', 'Food', 'Areas', 'Joined', 'Last active'];

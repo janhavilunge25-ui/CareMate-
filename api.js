@@ -14,7 +14,11 @@
   const get = k => { try { return nativeGet.call(localStorage, k); } catch (e) { return null; } };
   const set = (k, v) => { try { nativeSet.call(localStorage, k, v); } catch (e) {} };
   const del = k => { try { nativeDel.call(localStorage, k); } catch (e) {} };
+  /* On the website the real token is in an HttpOnly cookie that scripts cannot read. careMateToken only says "signed in". */
+  const WEB = !BASE, MARK = 'cookie';
   const token = () => get(TOKEN);
+  const headersFor = (t, extra) => Object.assign({}, extra, WEB ? { 'X-CareMate-Web': '1' } : {}, t && t !== MARK ? { Authorization: 'Bearer ' + t } : {});
+  let upgrading = null, logins = 0;
   const json = (k, d) => { try { return JSON.parse(get(k) || 'null') ?? d; } catch (e) { return d; } };
 
   /* local key -> how to save it on the server */
@@ -41,8 +45,8 @@
   const LOCAL_KEYS = Object.keys(SYNC);
 
   async function request(method, path, body) {
-    const headers = { 'Content-Type': 'application/json' };
-    if (token()) headers.Authorization = 'Bearer ' + token();
+    if (upgrading) await upgrading;
+    const headers = headersFor(token(), { 'Content-Type': 'application/json' });
     let res;
     try { res = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), keepalive: true }); }
     catch (e) { return { offline: true }; }                                  // server not running / no internet
@@ -83,6 +87,8 @@
     n.querySelector('span').textContent = text; n.querySelector('button').onclick = () => n.remove(); document.body.appendChild(n);
   }
   function blocked(text) {
+    const t = token();
+    if (t) fetch(BASE + '/api/logout', { method: 'POST', headers: headersFor(t), keepalive: true }).catch(() => {});
     del(TOKEN); clearLocal();
     try { nativeDel.call(localStorage, 'careMateUser'); sessionStorage.setItem(MSG_KEY, text || 'Your account has been blocked by the CareMate admin.'); } catch (e) {}
     if (!/index\.html$|\/$/.test(location.pathname)) location.replace('index.html'); else { notice(text); sessionStorage.removeItem(MSG_KEY); }
@@ -92,12 +98,16 @@
   /* ---------- session ---------- */
   function clearLocal() { LOCAL_KEYS.forEach(del); Object.keys(localStorage).filter(k => DONE.test(k) || TICK_RE.test(k)).forEach(del); del(DIRTY); }
   function endSession() {
+    care = null;
     const t = token(); if (!t) return;
+    const at = logins;
     /* Log out = remove this device's copy only. The data stays safe in the account and comes back at the next login.
        Edits not yet saved to the server are sent first so nothing is lost. */
     /* stop background reminders on this device, so the next person here does not get this person's reminders */
-    try { if (window.cmPushDisable) window.cmPushDisable().then(() => { try { localStorage.removeItem('careMatePushOff'); } catch (e) {} }); else navigator.serviceWorker && navigator.serviceWorker.ready.then(r => r.pushManager.getSubscription()).then(s => { if (s) { fetch(BASE + '/api/push/unsubscribe', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t }, body: JSON.stringify({ endpoint: s.endpoint }), keepalive: true }).catch(() => {}); s.unsubscribe(); } }).catch(() => {}); } catch (e) {}
-    const bye = () => fetch(BASE + '/api/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + t }, keepalive: true }).catch(() => {});
+    try { if (window.cmPushDisable) window.cmPushDisable().then(() => { try { localStorage.removeItem('careMatePushOff'); } catch (e) {} }); else navigator.serviceWorker && navigator.serviceWorker.ready.then(r => r.pushManager.getSubscription()).then(s => { if (s) { fetch(BASE + '/api/push/unsubscribe', { method: 'POST', headers: headersFor(t, { 'Content-Type': 'application/json' }), body: JSON.stringify({ endpoint: s.endpoint }), keepalive: true }).catch(() => {}); s.unsubscribe(); } }).catch(() => {}); } catch (e) {}
+    let left = false;
+    const bye = () => { if (left || at !== logins) return; left = true; fetch(BASE + '/api/logout', { method: 'POST', headers: headersFor(t), keepalive: true }).catch(() => {}); };
+    window.addEventListener('pagehide', bye, { once: true });             // leaving the page before the last save finished: still sign out
     const pending = [...new Set([...json(DIRTY, []), ...waiting])].map(k => { clearTimeout(timers[k]); return push(k); });                               // each push reads its data right now, before the clean-up below
     pending.length ? Promise.allSettled(pending).then(bye) : bye();
     del(TOKEN); clearLocal();                                                // so the next person on this device starts clean
@@ -129,7 +139,7 @@
     if (!r.ok) return r;
     const { token: t, user, data } = r.data;
     const local = keepLocal ? Object.fromEntries(LOCAL_KEYS.map(k => [k, get(k)])) : null;
-    clearLocal(); set(TOKEN, t); set('careMateUser', JSON.stringify({ name: user.name, email: user.email, phone: user.phone || '', admin: !!user.admin }));
+    logins++; clearLocal(); set(TOKEN, t || MARK); set('careMateUser', JSON.stringify({ name: user.name, email: user.email, phone: user.phone || '', admin: !!user.admin }));
     status = user.access || null;
     sessionStorage.removeItem('cmExpired');
     if (keepLocal) { LOCAL_KEYS.forEach(k => { if (local[k] !== null) set(k, local[k]); }); set(DIRTY, JSON.stringify(LOCAL_KEYS.filter(k => local[k] !== null))); flush(); }
@@ -154,22 +164,29 @@
     let ok = false;
     try {
       const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 20000);   // free hosting can take a while to wake up
-      const r = await fetch(BASE + '/api/data', { method: 'DELETE', headers: { Authorization: 'Bearer ' + t }, signal: ctl.signal });
+      const r = await fetch(BASE + '/api/data', { method: 'DELETE', headers: headersFor(t), signal: ctl.signal });
       clearTimeout(to); ok = r.ok;
     } catch (e) {}
     if (!ok) { set(TOKEN, t); return false; }                                // not deleted on the server: keep the session so they can retry
-    fetch(BASE + '/api/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + t }, keepalive: true }).catch(() => {});
     return true;
   }
 
   /* trial / subscription state of the signed-in user: { state: 'trial'|'active'|'expired'|'admin', daysLeft, endsAt } */
-  let status = null;
+  let status = null, care = null;
+  /* the dietitian's contact details come from the server, and only for subscribers and the owner */
+  async function loadContact() {
+    if (care || !canContact()) return care;
+    const r = await request('GET', '/api/dietitian/contact');
+    if (r.ok) care = r.data;
+    return care;
+  }
   async function checkStatus() {
     if (!token()) return null;
     const r = await request('GET', '/api/me');
     if (r.status === 401) { expire(); return null; }
     if (r.ok) {
       status = r.data.user.access || null;
+      await loadContact();
       try { const u = JSON.parse(get('careMateUser') || 'null'); if (u && u.admin !== !!r.data.user.admin) { u.admin = !!r.data.user.admin; set('careMateUser', JSON.stringify(u)); } } catch (e) {}
       document.dispatchEvent(new CustomEvent('caremate-status', { detail: status }));
     }
@@ -193,17 +210,24 @@
     let r = await request('POST', '/api/login', Object.assign({ password }, id));
     if (r.status === 401) {                                                  // the server may have lost the account: create it again
       const made = await request('POST', '/api/register', Object.assign({ name: u.name || 'CareMate user', password }, id));
-      if (made.ok) r = made; else if (made.status === 409) r = { error: 'Incorrect password.' }; else r = made;
+      if (made.ok) r = made; else if (made.status === 409 || made.code === 'owner_email') r = { error: 'Incorrect password.' }; else r = made;
     }
     if (!r.ok) return r;
     const d = r.data.data || {};
-    set(TOKEN, r.data.token); set('careMateUser', JSON.stringify(Object.assign({}, u, { admin: !!r.data.user.admin })));
+    logins++; set(TOKEN, r.data.token || MARK); set('careMateUser', JSON.stringify(Object.assign({}, u, { admin: !!r.data.user.admin })));
     status = r.data.user.access || null;
     if (!d.profile) set(DIRTY, JSON.stringify(LOCAL_KEYS.filter(k => get(k) !== null)));   // empty account: upload this device's copy
     await refresh();
     return { ok: true };
   }
 
-  window.CareMateAPI = { canContact, askSubscribe, SUBSCRIBE_MSG, reconnect, auth, refresh, wipeRemote, request, checkStatus, status: () => status, loggedIn: () => !!token(), base: BASE };
+  window.CareMateAPI = { canContact, loadContact, contact: () => (canContact() && care) || null, askSubscribe, SUBSCRIBE_MSG, reconnect, auth, refresh, wipeRemote, request, checkStatus, status: () => status, loggedIn: () => !!token(), base: BASE };
+  /* logged in before this update: move the old stored token into the cookie, then keep only the marker */
+  if (WEB && token() && token() !== MARK) {
+    const old = token();
+    upgrading = fetch(BASE + '/api/session', { method: 'POST', headers: headersFor(old), keepalive: true })
+      .then(r => { if (token() !== old) return; if (r.ok) set(TOKEN, MARK); else if (r.status === 401) expire(); })
+      .catch(() => {}).then(() => { upgrading = null; });
+  }
   if (token()) { flush(); checkStatus(); document.addEventListener('visibilitychange', () => { if (!document.hidden) checkStatus(); }); }
 })();

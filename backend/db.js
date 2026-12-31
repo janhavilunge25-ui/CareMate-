@@ -53,14 +53,29 @@ if (ONLINE && require('./backup').enabled && !db.prepare("SELECT value FROM app_
 }
 
 /* ---------- passwords ---------- */
+/* New passwords use Argon2id (19 MiB, 2 passes, 1 lane). It needs Node 24.7 or newer (see package.json).
+   Old scrypt hashes still work and are changed to Argon2id at the person's next login. */
+const ARGON = { memory: 19456, passes: 2, parallelism: 1, tagLength: 32 };
+const ARGON_TAG = 'argon2id$m=19456,t=2,p=1$';
+const HAS_ARGON = typeof crypto.argon2Sync === 'function';
+if (!HAS_ARGON) console.log('[CareMate] This Node version has no Argon2id (needs 24.7+). Passwords are hashed with scrypt until you upgrade.');
+const argon = (password, salt) => ARGON_TAG + crypto.argon2Sync('argon2id', Object.assign({ message: password, nonce: Buffer.from(salt, 'hex') }, ARGON)).toString('hex');
+const scrypt = (password, salt) => crypto.scryptSync(password, salt, 64).toString('hex');
 function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
-  return { salt, hash: crypto.scryptSync(password, salt, 64).toString('hex') };
+  return { salt, hash: HAS_ARGON ? argon(password, salt) : scrypt(password, salt) };
 }
 function verifyPassword(password, salt, hash) {
-  const a = Buffer.from(crypto.scryptSync(password, salt, 64).toString('hex'));
+  const isArgon = String(hash).startsWith('argon2id$');
+  if (isArgon && !HAS_ARGON) return false;
+  const a = Buffer.from(isArgon ? argon(password, salt) : scrypt(password, salt));
   const b = Buffer.from(hash);
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
+const needsRehash = hash => HAS_ARGON && !String(hash).startsWith(ARGON_TAG);
+
+/* try limits are kept in the database, so they also work when requests reach different servers (Vercel) */
+db.exec('CREATE TABLE IF NOT EXISTS rate_hits (key TEXT NOT NULL, at INTEGER NOT NULL)');
+db.exec('CREATE INDEX IF NOT EXISTS rate_hits_key ON rate_hits (key, at)');
 
 /* ---------- users + sessions ---------- */
 const q = {
@@ -123,7 +138,18 @@ module.exports = {
   },
   findByEmail: email => q.userByEmail.get(email),
   findById: id => q.userById.get(id),
-  verifyPassword,
+  verifyPassword, needsRehash, hasArgon: HAS_ARGON,
+  /* same password, stronger hash (used right after a successful login) */
+  upgradeHash(id, password) { const { salt, hash } = hashPassword(password); q.setPw.run(hash, salt, id); },
+  /* true = allowed (and counted), false = too many. One SQL statement, so parallel requests cannot slip past the limit. */
+  allowHit(key, max, windowMs) {
+    const now = Date.now(), from = now - windowMs;
+    db.prepare('DELETE FROM rate_hits WHERE at < ?').run(now - 864e5);
+    return Number(db.prepare('INSERT INTO rate_hits (key, at) SELECT ?, ? WHERE (SELECT COUNT(*) FROM rate_hits WHERE key = ? AND at > ?) < ?').run(key, now, key, from, max).changes) === 1;
+  },
+  sessionExpiry: token => { const s = token && q.session.get(sha(token)); return s ? s.expires_at : 0; },
+  setSessionExpiry: (token, ms) => db.prepare('UPDATE sessions SET expires_at = ? WHERE token_hash = ?').run(ms, sha(token)),
+  capSessions: days => db.prepare('UPDATE sessions SET expires_at = ? WHERE expires_at > ?').run(Date.now() + days * 864e5, Date.now() + days * 864e5),
 
   createSession(userId, days) {
     q.purge.run(Date.now());
@@ -140,7 +166,7 @@ module.exports = {
   endAllSessions: id => q.delUserSess.run(id),
   endSession: token => { if (token) q.delSession.run(sha(token)); },
   deleteUser: id => q.delUser.run(id),
-  /* change / reset password: new scrypt hash, and other devices are signed out */
+  /* change / reset password: new hash, and other devices are signed out */
   setPassword(id, password, keepToken) {
     const { salt, hash } = hashPassword(password);
     q.setPw.run(hash, salt, id);
@@ -185,6 +211,9 @@ module.exports = {
 
   addQuestion: (uid, text, focus) => db.prepare('INSERT INTO questions (user_id, text, focus, created_at) VALUES (?, ?, ?, ?)').run(uid, text, focus, Date.now()),
   userQuestions: uid => db.prepare('SELECT text, created_at AS createdAt FROM questions WHERE user_id = ? ORDER BY id DESC LIMIT 5').all(uid),
+  refInUse: ref => !!db.prepare("SELECT 1 FROM payments WHERE lower(reference) = lower(?) AND status <> 'rejected'").get(ref),
+  kvFull: (id, key) => !db.prepare('SELECT 1 FROM user_kv WHERE user_id = ? AND key = ?').get(id, key) && db.prepare('SELECT COUNT(*) AS n FROM user_kv WHERE user_id = ?').get(id).n >= 3000,
+  trimPushSubs: id => db.prepare('DELETE FROM push_subs WHERE user_id = ? AND endpoint NOT IN (SELECT endpoint FROM push_subs WHERE user_id = ? ORDER BY rowid DESC LIMIT 10)').run(id, id),
   hasPaymentRef: ref => !!db.prepare('SELECT 1 FROM payments WHERE reference = ?').get(ref),
 
   wipeData: id => tx(() => q.wipe.forEach(s => s.run(id)))

@@ -935,16 +935,11 @@ const CareMatePlan = (function () {
     qualification: 'M.Sc. (Food & Nutrition), NDEP',
     title: 'Clinical Dietitian & Nutritionist',
     currently: 'Dietitian, Sant Tukaram Cancer Hospital, Akola',
-    previously: 'Former Dietitian, HCG Manavata Cancer Hospital, Nashik',
-    email: 'dhanashripsarap@gmail.com',
-    phone: '+919096066204',  phoneShow: '9096 066 204',
-    whatsapp: '919096066204',
-    card: 'images/dhanashree-pundkar-card.jpg'
+    previously: 'Former Dietitian, HCG Manavata Cancer Hospital, Nashik'
   };
 
   function askHTML(p, topic) {
     const cond = CONDITION[p.condition] || 'general wellness';
-    const has = DIETITIAN.whatsapp || DIETITIAN.email || DIETITIAN.phone;
     return `
       <div class="cm-ask" data-topic="${topic}">
         <div class="cm-ask-head"><span class="cm-dav">${DIETITIAN.initials}</span>
@@ -957,19 +952,6 @@ const CareMatePlan = (function () {
         <small class="cm-ask-note">Your message goes to CareMate (caremate92@gmail.com) with your name and focus area (${esc(cond)}). Replies usually arrive within 48 hours.</small>
         <div class="cm-ask-hist" hidden></div>
       </div>`;
-  }
-
-  /* same EmailJS account as the Contact form */
-  async function mailFromBrowser(who, focus, question) {
-    let u = {}; try { u = JSON.parse(localStorage.getItem('careMateUser') || 'null') || {}; } catch (e) {}
-    const message = 'New question from a CareMate subscriber\n\nName: ' + who + '\n' + (u.email ? 'Email: ' + u.email : 'Phone: +' + u.phone) + '\nFocus area: ' + focus + '\n\n' + question;
-    try {
-      const r = await fetch('https://api.emailjs.com/api/v1.0/email/send', { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ service_id: 'service_4h46t3y', template_id: 'template_7n6qpik', user_id: 'MG6nTVi7clYTBAYfh',
-          template_params: { to_email: 'caremate92@gmail.com', to_name: 'CareMate Team', from_name: who, name: who, user_name: who,
-            email: u.email || '', reply_to: u.email || 'caremate92@gmail.com', topic: 'Ask the dietitian', title: 'Ask the dietitian', subject: 'Question from CareMate: ' + who, message } }) });
-      return r.ok;
-    } catch (e) { return false; }
   }
 
   /* past questions and who can ask */
@@ -1006,7 +988,6 @@ const CareMatePlan = (function () {
         }
         btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Sending...';
         let r = await API.request('POST', '/api/ask', { question: t, focus: cond, name: who });
-        if (r.status === 502 && await mailFromBrowser(who, cond, t)) { await API.request('POST', '/api/ask/record', { question: t, focus: cond }); r = { ok: true }; }   // server could not email: send from the page
         btn.disabled = false; btn.innerHTML = label;
         if (r.ok) { ta.value = ''; say('Message sent. You will usually get a reply within 48 hours.'); showHistory(box); }
         else say(r.error || 'The message could not be sent. Please try again in a moment.');
@@ -2642,7 +2623,7 @@ const CareMatePlan = (function () {
        links: [{ label: 'LinkedIn', href: 'https://www.linkedin.com/in/their-name', icon: 'fa-brands fa-linkedin' }],  */
   /* photo: path of the member's picture, e.g. 'images/name.jpg'. Leave '' to show initials. */
   const MEMBERS = {
-    'dhanashree-pundkar': { name: 'Dhanashree Pundkar', role: 'Dietitian', initials: 'DP', photo: 'images/dhanashree-pundkar.jpg', photoAlt: ['dhanashree-pundkar.jpg', 'dhanashree-pundkar.jpeg', 'images/dhanashree-pundkar.jpeg'], photoData: PHOTO_DATA.dp, title: 'About', about: [
+    'dhanashree-pundkar': { name: 'Dhanashree Pundkar', role: 'Dietitian', initials: 'DP', photo: 'dhanashree-pundkar.jpg', photoAlt: ['images/dhanashree-pundkar.jpg', 'dhanashree-pundkar.jpeg', 'images/dhanashree-pundkar.jpeg'], photoData: PHOTO_DATA.dp, title: 'About', about: [
       // add paragraphs here (optional)
     ],
       detailsTitle: 'Dietitian Details',
@@ -2654,13 +2635,12 @@ const CareMatePlan = (function () {
         ['Currently',     'Dietitian, Sant Tukaram Cancer Hospital, Akola'],
         ['Previously',    'Former Dietitian, HCG Manavata Cancer Hospital, Nashik']
       ],
-      card: 'images/dhanashree-pundkar-card.jpg', cardAlt: ['dhanashree-pundkar-card.jpg', 'card.jpeg', 'images/card.jpeg'],
-      contact: { whatsapp: '919096066204', phone: '+919096066204', phoneLabel: '9096 066 204', email: 'dhanashripsarap@gmail.com' }
+      contact: true                      // the number and visiting card come from the server, for subscribers only
     },
     'janhavi-lunge': { name: 'Janhavi Janardhan Lunge', role: 'Team member', initials: 'JL', links: [
       { label: 'My Portfolio', href: 'https://janhavi25.netlify.app/', icon: 'fa-solid fa-globe' },
       { label: 'LinkedIn',     href: 'https://www.linkedin.com/in/janhavi-lunge-386828389', icon: 'fa-brands fa-linkedin' }
-    ], photo: 'images/janhavi-lunge.jpg', photoAlt: ['janhavi-lunge.jpg', 'Janhavi_Lunge.jpeg', 'images/Janhavi_Lunge.jpeg'], photoData: PHOTO_DATA.jl, title: 'About Me', about: [
+    ], photo: 'janhavi-lunge.jpg', photoAlt: ['images/janhavi-lunge.jpg', 'Janhavi_Lunge.jpeg', 'images/Janhavi_Lunge.jpeg'], photoData: PHOTO_DATA.jl, title: 'About Me', about: [
       'Hello! My name is Janhavi Janardhan Lunge, and I am currently pursuing my final year of BCA at Maherbanu College of Science and Commerce.',
       'The inspiration for this project comes from my personal experience with dietary restrictions during my fourth semester. Initially, I found it difficult to understand which foods to eat and avoid. With guidance from a dietitian, I learned how to manage my diet properly.',
       'This experience inspired me to develop this project with my team to help others maintain a healthy lifestyle through simple and personalized guidance.'
@@ -2672,7 +2652,7 @@ const CareMatePlan = (function () {
         ['Course',  'BCA (Final Year)'],
         ['Project', 'CareMate']
       ] },
-    'ruchika-thakare':  { name: 'Ruchika Thakare',  role: 'Team member', initials: 'RT', links: [{ label: 'LinkedIn', href: 'https://www.linkedin.com/in/ruchika-thakare-a42936389', icon: 'fa-brands fa-linkedin' }], photo: 'images/ruchika-thakare.jpg', photoAlt: ['ruchika-thakare.jpg', 'ruchika-thakare.jpeg', 'images/ruchika-thakare.jpeg'], photoData: PHOTO_DATA.rt, title: 'About Me', about: [
+    'ruchika-thakare':  { name: 'Ruchika Thakare',  role: 'Team member', initials: 'RT', links: [{ label: 'LinkedIn', href: 'https://www.linkedin.com/in/ruchika-thakare-a42936389', icon: 'fa-brands fa-linkedin' }], photo: 'ruchika-thakare.jpg', photoAlt: ['images/ruchika-thakare.jpg', 'ruchika-thakare.jpeg', 'images/ruchika-thakare.jpeg'], photoData: PHOTO_DATA.rt, title: 'About Me', about: [
       'Hello! My name is Ruchika Thakare, and I am currently pursuing my final year of BCA at Smt. Maherbanu College of Science and Commerce.',
       'I am a part of the team that built CareMate, a personalized diet, exercise and wellness recommendation system that helps people follow simple and healthy daily routines.'
     ],
@@ -2683,7 +2663,7 @@ const CareMatePlan = (function () {
         ['Course',  'BCA (Final Year)'],
         ['Project', 'CareMate']
       ] },
-    'dhanashree-sarap': { name: 'Dhanashree Sarap', role: 'Team member', initials: 'DS', links: [{ label: 'LinkedIn', href: 'https://www.linkedin.com/in/dhanshri-sarap-47037538a', icon: 'fa-brands fa-linkedin' }], photo: 'images/dhanashree-sarap.jpg', photoAlt: ['dhanashree-sarap.jpg', 'Dhanashree_sarap.jpeg', 'images/Dhanashree_sarap.jpeg'], photoData: PHOTO_DATA.ds, title: 'About Me', about: [
+    'dhanashree-sarap': { name: 'Dhanashree Sarap', role: 'Team member', initials: 'DS', links: [{ label: 'LinkedIn', href: 'https://www.linkedin.com/in/dhanshri-sarap-47037538a', icon: 'fa-brands fa-linkedin' }], photo: 'dhanashree-sarap.jpg', photoAlt: ['images/dhanashree-sarap.jpg', 'Dhanashree_sarap.jpeg', 'images/Dhanashree_sarap.jpeg'], photoData: PHOTO_DATA.ds, title: 'About Me', about: [
       'Hello! My name is Dhanashree Sarap, and I am currently pursuing my final year of BCA at Smt. Maherbanu College of Science and Commerce.',
       'I am a part of the team that built CareMate, a personalized diet, exercise and wellness recommendation system that helps people follow simple and healthy daily routines.'
     ],
@@ -2697,7 +2677,7 @@ const CareMatePlan = (function () {
     'vedika-pande':     { name: 'Vedika Virendra Pandey',    role: 'Team member', initials: 'VP', links: [
       { label: 'My Portfolio', href: 'https://vedika-pandey-portfolio.netlify.app', icon: 'fa-solid fa-globe' },
       { label: 'LinkedIn',     href: 'https://www.linkedin.com/in/vedikapandey23', icon: 'fa-brands fa-linkedin' }
-    ], photo: 'images/vedika-pande.jpg', photoAlt: ['vedika-pande.jpg', 'Vedika_pandey.jpeg', 'images/Vedika_pandey.jpeg'], photoData: PHOTO_DATA.vp, title: 'About Me', about: [
+    ], photo: 'vedika-pande.jpg', photoAlt: ['images/vedika-pande.jpg', 'Vedika_pandey.jpeg', 'images/Vedika_pandey.jpeg'], photoData: PHOTO_DATA.vp, title: 'About Me', about: [
       'Hello! My name is Vedika Virendra Pandey, and I am currently pursuing my final year of BCA at Maherbanu College of Science and Commerce.',
       'As a part of this project, I got the opportunity to work on an idea that connects technology with health and wellness. The main aim of our project is to make diet-related information and healthy lifestyle guidance easier for people to understand and follow.',
       'Being a part of this journey has been a great learning experience, allowing me to explore new ideas, gain practical knowledge, and work together as a team.'
@@ -2761,12 +2741,6 @@ const CareMatePlan = (function () {
         body.appendChild(dl);
       }
       const locked = !!m.contact && !(window.CareMateAPI && CareMateAPI.canContact());   // number and card: subscribers only
-      if (m.card && !locked) {                                  // visiting card picture
-        any = true;
-        const fig = document.createElement('figure'); fig.className = 'hp-modal-img';
-        body.appendChild(fig);
-        loadFirst([].concat(m.card, m.cardAlt || []), im => { im.alt = m.name + ' visiting card'; fig.appendChild(im); }, () => fig.remove());
-      }
       if (locked) {
         any = true; add('h4', 'Contact');
         add('p', 'Take a subscription to contact ' + m.name + '. Her phone, WhatsApp, email and visiting card open for subscribers.');
@@ -2776,17 +2750,24 @@ const CareMatePlan = (function () {
         body.appendChild(b);
       }
       if (m.contact && !locked) {
-        any = true; add('h4', 'Contact');
-        const row = document.createElement('div'); row.className = 'hp-contact-row';
-        const link = (href, icon, label, external) => {
-          const a = document.createElement('a'); a.href = href; a.className = 'hp-cbtn';
-          if (external) { a.target = '_blank'; a.rel = 'noopener'; }
-          const i = document.createElement('i'); i.className = icon; a.append(i, ' ' + label); row.appendChild(a);
-        };
-        if (m.contact.whatsapp) link('https://wa.me/' + m.contact.whatsapp, 'fa-brands fa-whatsapp', 'WhatsApp', true);
-        if (m.contact.phone)    link('tel:' + m.contact.phone, 'fa-solid fa-phone', m.contact.phoneLabel || m.contact.phone);
-        if (m.contact.email)    link('mailto:' + m.contact.email, 'fa-solid fa-envelope', m.contact.email);
-        body.appendChild(row);
+        any = true;
+        const box = document.createElement('div'); body.appendChild(box);        // filled when the server answers
+        CareMateAPI.loadContact().then(c => {
+          if (!c || !box.isConnected) return;
+          const fig = document.createElement('figure'); fig.className = 'hp-modal-img';
+          const im = new Image(); im.src = c.card; im.alt = m.name + ' visiting card'; fig.appendChild(im);
+          const h = document.createElement('h4'); h.textContent = 'Contact';
+          const row = document.createElement('div'); row.className = 'hp-contact-row';
+          const link = (href, icon, label, external) => {
+            const a = document.createElement('a'); a.href = href; a.className = 'hp-cbtn';
+            if (external) { a.target = '_blank'; a.rel = 'noopener'; }
+            const i = document.createElement('i'); i.className = icon; a.append(i, ' ' + label); row.appendChild(a);
+          };
+          link('https://wa.me/' + c.whatsapp, 'fa-brands fa-whatsapp', 'WhatsApp', true);
+          link('tel:' + c.phone, 'fa-solid fa-phone', c.phoneShow);
+          link('mailto:' + c.email, 'fa-solid fa-envelope', c.email);
+          box.append(fig, h, row);
+        });
       }
       if (m.links && m.links.length) {                          // e.g. portfolio website
         any = true; add('h4', 'Links');
@@ -2821,13 +2802,8 @@ const CareMatePlan = (function () {
   }
 
   /* ---------- 7) contact form: validate, then send the message with EmailJS ---------- */
-  /* EmailJS (https://www.emailjs.com). The public key is meant to be public, so it is safe in the page. */
-  const EMAILJS = {
-    serviceId:  'service_4h46t3y',
-    templateId: 'template_7n6qpik',
-    publicKey:  'MG6nTVi7clYTBAYfh',
-    toEmail:    'caremate92@gmail.com'
-  };
+  /* The message is emailed by the server, so no email key is in the page. */
+  const CONTACT_EMAIL = 'caremate92@gmail.com';
 
   const form = $('#hpContactForm');
   if (form) {
@@ -2855,25 +2831,12 @@ const CareMatePlan = (function () {
       const btn = form.querySelector('button[type="submit"]'), label = btn.innerHTML;
       const done = () => { btn.disabled = false; btn.innerHTML = label; setTimeout(() => msg.classList.remove('show'), 9000); };
 
-      if (!window.emailjs) {
-        show('The email service could not be loaded. Please check your internet and try again, or email us at ' + EMAILJS.toEmail + '.', true);
-        return;
-      }
       btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Sending';
-
-      // These names are sent to your EmailJS template. Use any of them there, e.g. {{from_name}}, {{from_email}}, {{topic}}, {{message}}.
-      const params = {
-        from_name: name,  name: name,  user_name: name,
-        from_email: email, email: email, user_email: email, reply_to: email,
-        topic: topic, title: topic, subject: 'CareMate contact: ' + topic,
-        message: message,
-        to_email: EMAILJS.toEmail, to_name: 'CareMate Team'
-      };
-      emailjs.send(EMAILJS.serviceId, EMAILJS.templateId, params, { publicKey: EMAILJS.publicKey })
-        .then(() => { show('Thank you! Your message has been sent. We will get back to you soon.'); form.reset(); })
-        .catch(err => {
-          console.error('EmailJS error:', err);
-          show('Sorry, your message could not be sent. Please try again, or email us at ' + EMAILJS.toEmail + '.', true);
+      const api = window.CareMateAPI;
+      (api ? api.request('POST', '/api/contact', { name, email, topic, message }) : Promise.resolve({ offline: true }))
+        .then(r => {
+          if (r.ok) { show('Thank you! Your message has been sent. We will get back to you soon.'); form.reset(); }
+          else show(r.error || 'Sorry, your message could not be sent. Please try again, or email us at ' + CONTACT_EMAIL + '.', true);
         })
         .finally(done);
     });

@@ -1,7 +1,6 @@
 /* CareMate Assistant. Logged-in users get conversational AI answers through the CareMate server (with safety rules and follow-up questions);
    everyone else, and any time the server is unavailable, gets the built-in answers below. General guidance only. */
 (function () {
-  const WA = '919096066204';
 
   /* ---------- Knowledge base: k = keywords, a = answer, more = follow-up chips, link = WhatsApp button ---------- */
   const MAKER_ANSWER = 'CareMate was developed by Janhavi Lunge and her team. You can meet them in the Meet the Team section on the home page.';
@@ -97,7 +96,8 @@
     } else if (opts.link) {
       const a = document.createElement('a'); a.className = 'cb-wa'; a.target = '_blank'; a.rel = 'noopener';
       a.innerHTML = '<i class="fa-brands fa-whatsapp"></i> Chat on WhatsApp';
-      a.href = 'https://wa.me/' + WA + '?text=' + encodeURIComponent('Hello, I have a question from CareMate.');
+      const go = c => { if (c) a.href = 'https://wa.me/' + c.whatsapp + '?text=' + encodeURIComponent('Hello, I have a question from CareMate.'); };
+      go(CareMateAPI.contact()); if (!a.href) CareMateAPI.loadContact().then(go);
       m.append(a);
     }
     if (opts.urgent) {

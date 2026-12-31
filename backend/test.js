@@ -1,7 +1,8 @@
 'use strict';
 /* Smoke test: node --no-warnings test.js  (uses an in-memory database) */
 process.env.DB_PATH = ':memory:';
-process.env.ADMIN_EMAIL = 'owner@example.com'; process.env.THROTTLE_MAX = '200';
+process.env.ADMIN_EMAIL = 'owner@example.com'; process.env.THROTTLE_MAX = '200'; process.env.FORGOT_MS = '0'; process.env.CRON_SECRET = 'cron-test'; process.env.ADMIN_SIGNUP = '1';
+Object.assign(process.env, { EMAILJS_PUBLIC_KEY: 'pk', EMAILJS_PRIVATE_KEY: 'sk', EMAILJS_SERVICE_ID: 'svc', EMAILJS_TEMPLATE_ID: 'tpl' });
 const http = require('node:http');
 const fakeAI = http.createServer((req, res) => { let b = ''; req.on('data', c => b += c); req.on('end', () => { const j = JSON.parse(b); res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ content: [{ type: 'text', text: JSON.stringify({ reply: 'Try dal and curd. (' + j.messages.length + ' msgs; ' + (j.system.includes('Never recommend') ? 'rules sent' : 'NO RULES') + ')', follow_ups: ['Do you eat eggs?'] }) }] })); }); });
 const assert = require('node:assert');
@@ -125,6 +126,103 @@ server.listen(0, async () => {
     await call('DELETE', '/api/data', null, t);
     assert.equal((await call('GET', '/api/sync', null, t)).status, 401);                                                              // delete-all also signs the user out
     assert.equal((await call('POST', '/api/login', { email: 'asha@gmail.com', password: 'secret1' })).status, 200);                    // the account itself can still log in, with empty data
+    // ---- security: cookie login, password hashing, reset codes, sessions ----
+    const web = async (method, p, body, jar, extra = { 'X-CareMate-Web': '1' }) => {
+      const r = await fetch(base + p, { method, headers: { 'Content-Type': 'application/json', ...(jar ? { Cookie: jar } : {}), ...extra }, body: body ? JSON.stringify(body) : undefined });
+      return { status: r.status, body: await r.json().catch(() => ({})), cookies: r.headers.getSetCookie() };
+    };
+    const creds = { email: 'asha@gmail.com', password: 'secret1' };
+    const w = await web('POST', '/api/login', creds, '', { 'X-CareMate-Web': '1', 'X-Forwarded-Proto': 'https' });
+    assert.equal(w.status, 200); assert.equal(w.body.token, undefined);                                   // token is never given to page scripts
+    assert.match(w.cookies[0], /^cm_session=[a-f0-9]{64}; Path=\/api; HttpOnly; SameSite=Strict; Secure; Max-Age=2592000$/);
+    const jar = w.cookies[0].split(';')[0];
+    assert.equal((await web('GET', '/api/me', null, jar)).status, 200);
+    assert.equal((await web('GET', '/api/me', null, jar, {})).status, 401);                               // cookie without the website header is ignored
+    const w2 = (await web('POST', '/api/login', creds)).cookies[0].split(';')[0];
+    const out = await web('POST', '/api/logout', null, jar); assert.match(out.cookies[0], /cm_session=;.*Max-Age=0/);
+    assert.equal((await web('GET', '/api/me', null, jar)).status, 401);                                   // ended on the server
+    // old stored token -> cookie
+    const legacy = (await call('POST', '/api/login', creds)).body.token;
+    const moved = await web('POST', '/api/session', null, '', { 'X-CareMate-Web': '1', Authorization: 'Bearer ' + legacy });
+    assert.equal(moved.status, 200); assert.equal((await web('GET', '/api/me', null, moved.cookies[0].split(';')[0])).status, 200);
+    // sessions are renewed while used
+    store.setSessionExpiry(legacy, Date.now() + 864e5);
+    assert.match((await web('GET', '/api/me', null, 'cm_session=' + legacy)).cookies[0], /Max-Age=2592000/);
+    // owner page has its own cookie and does not replace the site login
+    const adm = await web('POST', '/api/login', { email: 'owner@example.com', password: 'secret2' }, w2, { 'X-CareMate-Web': 'admin' });
+    assert.match(adm.cookies[0], /^cm_admin=/); assert.ok(!/Max-Age/.test(adm.cookies[0]));
+    const both = w2 + '; ' + adm.cookies[0].split(';')[0];
+    assert.equal((await web('GET', '/api/admin/users', null, both, { 'X-CareMate-Web': 'admin' })).status, 200);
+    assert.equal((await web('GET', '/api/admin/users', null, both)).status, 404);                          // the site itself stays the normal user
+    await web('POST', '/api/logout', { all: true }, both, { 'X-CareMate-Web': 'admin' });
+    assert.equal((await web('GET', '/api/me', null, w2)).status, 401);
+
+    // passwords: Argon2id, and an old scrypt hash is upgraded at login
+    const crypto = require('node:crypto');
+    const row = () => store.db.prepare('SELECT password_hash, salt FROM users WHERE email = ?').get('asha@gmail.com');
+    const salt = 'ab'.repeat(16);
+    store.db.prepare('UPDATE users SET password_hash = ?, salt = ? WHERE email = ?').run(crypto.scryptSync('secret1', salt, 64).toString('hex'), salt, 'asha@gmail.com');
+    assert.equal((await call('POST', '/api/login', creds)).status, 200);
+    if (store.hasArgon) assert.match(row().password_hash, /^argon2id\$m=19456,t=2,p=1\$[a-f0-9]{64}$/);
+    assert.equal((await call('POST', '/api/login', creds)).status, 200);
+    assert.equal((await call('POST', '/api/login', { ...creds, password: 'wrong!!' })).status, 401);
+
+    // change password ends the other sessions only
+    const s1 = (await call('POST', '/api/login', creds)).body.token, s2 = (await call('POST', '/api/login', creds)).body.token;
+    assert.equal((await call('POST', '/api/change-password', { current: 'secret1', password: 'secret9' }, s1)).status, 200);
+    assert.equal((await call('GET', '/api/me', null, s1)).status, 200); assert.equal((await call('GET', '/api/me', null, s2)).status, 401);
+
+    // reset codes: same answer for unknown emails, wrong tries lock, code works once, all sessions end
+    let mailed = '', mails = 0;
+    const realFetch = global.fetch;
+    global.fetch = (u, o) => String(u).startsWith('https://api.emailjs.com') ? (mails++, mailed = JSON.parse(o.body).template_params.code, Promise.resolve(new Response('OK'))) : realFetch(u, o);
+    const known = await call('POST', '/api/forgot', { email: 'asha@gmail.com' }), unknown = await call('POST', '/api/forgot', { email: 'nobody@gmail.com' });
+    assert.deepEqual(known, unknown); assert.equal(mails, 1);
+    const wrong = mailed === '000000' ? '111111' : '000000';
+    for (let i = 0; i < 5; i++) assert.equal((await call('POST', '/api/reset', { email: 'asha@gmail.com', code: wrong, password: 'secret7' })).status, 400);
+    assert.equal((await call('POST', '/api/reset', { email: 'asha@gmail.com', code: mailed, password: 'secret7' })).status, 429);   // locked
+    await call('POST', '/api/forgot', { email: 'asha@gmail.com' });
+    const two = await Promise.all([1, 2].map(() => call('POST', '/api/reset', { email: 'asha@gmail.com', code: mailed, password: 'secret7' })));
+    assert.deepEqual(two.map(x => x.status).sort(), [200, 400]);                                           // once only
+    assert.equal((await call('GET', '/api/me', null, s1)).status, 401);
+    for (let i = 0; i < 8; i++) await call('POST', '/api/forgot', { email: 'asha@gmail.com' });
+    assert.equal(mails, 5);                                                                                // at most 5 codes an hour
+    global.fetch = realFetch;
+
+    assert.equal((await call('GET', '/api/cron/push')).status, 403);
+    assert.equal((await call('GET', '/api/cron/push?key=cron-test')).status, 200);
+    assert.equal((await call('GET', '/api/cron/push', null, 'cron-test')).status, 200);
+    // ---- attack checks ----
+    process.env.ADMIN_SIGNUP = '';
+    store.db.prepare("DELETE FROM users WHERE email = 'owner@example.com'").run();
+    assert.equal((await call('POST', '/api/register', { name: 'Evil', email: 'owner@example.com', password: 'secret1' })).status, 403);   // cannot take the owner account
+    const at = (await call('POST', '/api/register', { name: 'Atk', email: 'atk@gmail.com', password: 'secret1' })).body.token;
+    for (const j of [{ phone: { toString: 1 }, password: 'secret1' }, { email: { valueOf: 1, toString: 1 }, password: 'x' }]) assert.ok((await call('POST', '/api/login', j)).status < 500);
+    assert.equal((await call('POST', '/api/subscription/claim', { plan: '__proto__', reference: '123456789' }, at)).status, 400);
+    assert.equal((await call('POST', '/api/subscription/claim', { plan: 'monthly', reference: '412345678901' }, at)).status, 409);   // someone else's payment
+    assert.equal((await call('PUT', '/api/profile', { notes: 'x'.repeat(30000) }, at)).status, 413);
+    assert.equal((await call('PUT', '/api/log', { log: { '1000-01-01': { water: 1 } } }, at)).body.saved, 0);
+    const keys = { p256dh: Buffer.alloc(65, 4).toString('base64url'), auth: Buffer.alloc(16).toString('base64url') };
+    assert.equal((await call('POST', '/api/push/subscribe', { subscription: { endpoint: 'https://169.254.169.254/x', keys } }, at)).status, 400);
+    for (let i = 0; i < 12; i++) assert.equal((await call('POST', '/api/push/subscribe', { subscription: { endpoint: 'https://fcm.googleapis.com/fcm/send/' + i, keys } }, at)).status, 200);
+    assert.equal(store.db.prepare("SELECT COUNT(*) AS n FROM push_subs").get().n, 10);
+    assert.equal((await fetch(base + '/index.html%00.js')).status, 400);
+    // ---- contact form: sent by the server, limited ----
+    let sent = []; const rf = global.fetch;
+    global.fetch = (u, o) => String(u).startsWith('https://api.emailjs.com') ? (sent.push(JSON.parse(o.body)), Promise.resolve(new Response('OK'))) : rf(u, o);
+    const msg = { name: 'Meena', email: 'meena@gmail.com', topic: 'Feedback', message: 'This is a test message', to_email: 'victim@x.com' };
+    assert.equal((await call('POST', '/api/contact', { ...msg, message: 'hi' })).status, 400);
+    for (let i = 0; i < 5; i++) assert.equal((await call('POST', '/api/contact', msg)).status, 200);
+    assert.equal((await call('POST', '/api/contact', msg)).status, 429);
+    assert.equal(sent.length, 5); assert.equal(sent[0].template_params.to_email, 'caremate92@gmail.com'); assert.equal(sent[0].accessToken, 'sk');
+    delete process.env.EMAILJS_PUBLIC_KEY; assert.equal((await call('GET', '/api/health')).body.email, false);
+    global.fetch = rf;
+    // ---- dietitian's number and card: subscribers and owner only ----
+    const who = (await call('POST', '/api/register', { name: 'Trial', email: 'trial@gmail.com', password: 'secret1' })).body;
+    assert.equal((await call('GET', '/api/dietitian/contact')).status, 401);
+    assert.equal((await call('GET', '/api/dietitian/contact', null, who.token)).status, 403);
+    store.setSubUntil(who.user.id, Date.now() + 864e5);
+    const care = (await call('GET', '/api/dietitian/contact', null, who.token)).body; assert.match(care.card, /^data:image\/jpeg;base64,/); assert.ok(care.phone);
     console.log('All API checks passed');
   } catch (e) { console.error('FAILED:', e.message); process.exitCode = 1; }
   server.close(); fakeAI.close(); process.exit(process.exitCode || 0);

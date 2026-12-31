@@ -1,2 +1,9 @@
 node_modules
 backend/data
+
+# secrets: never commit these
+.env
+.env.*
+*.pem
+*.key
+*.db

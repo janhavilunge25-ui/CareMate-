@@ -81,8 +81,11 @@ async function sendTo(sub, message) {
 }
 
 /* ---------- storing subscriptions ---------- */
+/* only real browser push services: the server must never be made to call some other address */
+const PUSH_HOSTS = ['googleapis.com', 'google.com', 'push.services.mozilla.com', 'push.apple.com', 'notify.windows.com'];
+function pushHost(endpoint) { const u = new URL(endpoint); return !u.port && PUSH_HOSTS.some(h => u.hostname === h || u.hostname.endsWith('.' + h)); }
 function validSub(s) {
-  try { return s && typeof s.endpoint === 'string' && /^https:\/\//.test(s.endpoint) && s.endpoint.length < 1000 && typeof s.keys.p256dh === 'string' && typeof s.keys.auth === 'string' && unb64u(s.keys.p256dh).length === 65 && unb64u(s.keys.auth).length >= 16; } catch (e) { return false; }
+  try { return s && typeof s.endpoint === 'string' && /^https:\/\//.test(s.endpoint) && s.endpoint.length < 1000 && pushHost(s.endpoint) && typeof s.keys.p256dh === 'string' && typeof s.keys.auth === 'string' && unb64u(s.keys.p256dh).length === 65 && unb64u(s.keys.auth).length >= 16; } catch (e) { return false; }
 }
 function save(uid, sub, tz) {
   tz = Math.max(-840, Math.min(840, Math.round(+tz) || 0));
