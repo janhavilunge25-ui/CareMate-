@@ -1133,14 +1133,58 @@ const CareMatePlan = (function () {
     sukha: 'meditation-easy-pose', baddha: 'yoga-butterfly', paschim: 'yoga-seated-forward-bend', ardha: 'yoga-spinal-twist', supta: 'yoga-reclined-twist', setu: 'yoga-bridge', marj: 'yoga-cat-cow' };
   const vidTag = (v, label, cls) => `<img class="${cls}" src="animations/${v}.gif" data-full="animations/${v}.gif" alt="${esc(label)}" loading="lazy" decoding="async">`;
 
-  const poseCell = name => {
-    const k = poseKey(name), g = POSE_GIF[k], v = POSE_VID[k];
-    const pic = v ? `<span class="cm-pfig gif vid" role="button" tabindex="0" aria-label="Play animation of ${esc(name)}">${vidTag(v, '3D animation of ' + name, 'cm-pv')}<i class="cm-pplay fa-solid fa-expand" aria-hidden="true"></i></span>`
+  /* 3D photo guides (folder /photos). The picture moves with the breath; tapping it opens a practice screen with a timer.
+     A pose without a photo keeps the animation or drawing above. */
+  const PHOTO_SIZE = {
+    'wall-mountain': [322, 900],
+    'mountain': [302, 900],
+    'tree': [327, 900],
+    'chair': [298, 900],
+    'cobra': [640, 552],
+    'bridge': [640, 422],
+    'child': [640, 372],
+    'spinal-twist': [640, 668],
+    'neck-rolls': [520, 730],
+    'rest': [640, 282],
+    'cat-cow': [640, 466],
+    'forward-bend': [640, 524],
+    'meditation': [600, 750],
+    'left-side-rest': [640, 261],
+    'knees-to-chest': [640, 395],
+    'lion': [610, 810],
+    'butterfly': [630, 760],
+    'evening': [640, 853] };
+  const POSE_PHOTO = { tadasana: 'mountain', vriksha: 'tree', utkata: 'chair', bhuj: 'cobra', setu: 'bridge', bala: 'child', ardha: 'spinal-twist',
+    shava: 'rest', marj: 'cat-cow', paschim: 'forward-bend', sukha: 'meditation', pawan: 'knees-to-chest', baddha: 'butterfly' };
+  const photoFor = name => {                    // some variations of a pose have their own picture
+    const n = String(name).toLowerCase();
+    if (n.includes('simha')) return 'lion';
+    if (n.includes('left side')) return 'left-side-rest';
+    if (n.includes('wall support')) return 'wall-mountain';
+    if (n.includes('neck')) return 'neck-rolls';
+    if (n.includes('supta')) return '';         // no twist photo yet
+    return POSE_PHOTO[poseKey(n)] || '';
+  };
+  /* "1 min each side" -> 120, "30 sec × 3" -> 90, "5 rounds" -> 150 */
+  const seconds = t => {
+    const s = String(t || ''), n = parseFloat(s) || 1;
+    const one = /sec/.test(s) ? n : /round/.test(s) ? n * 30 : n * 60;
+    return Math.round(one * (/each side/.test(s) ? 2 : 1) * (+(s.match(/×\s*(\d+)/) || [0, 1])[1]));
+  };
+  const photoTag = (ph, label, time, cls) => `<img class="${cls}" src="photos/${ph}.webp" data-full="photos/${ph}.webp" data-secs="${seconds(time)}" width="${PHOTO_SIZE[ph][0]}" height="${PHOTO_SIZE[ph][1]}" alt="${esc(label)}" loading="lazy" decoding="async">`;
+
+  const howTo = name => /simha/i.test(name)        // lion breath has its own steps
+    ? 'Sit tall with your hands on your knees or the floor. Breathe in through your nose, then open your mouth, stretch out your tongue and breathe out with a soft "haa" sound. Repeat 4 to 6 times.'
+    : POSE_HOW[poseKey(name)];
+  const poseCell = (name, time) => {
+    const k = poseKey(name), g = POSE_GIF[k], v = POSE_VID[k], ph = photoFor(name);
+    const pic = ph ? `<span class="cm-pfig photo vid" role="button" tabindex="0" aria-label="Practise ${esc(name)}">${photoTag(ph, name, time, 'cm-pv')}<i class="cm-pplay fa-solid fa-play" aria-hidden="true"></i></span>`
+      : v ? `<span class="cm-pfig gif vid" role="button" tabindex="0" aria-label="Play animation of ${esc(name)}">${vidTag(v, '3D animation of ' + name, 'cm-pv')}<i class="cm-pplay fa-solid fa-expand" aria-hidden="true"></i></span>`
       : g ? `<span class="cm-pfig gif" role="img" aria-label="Animation of ${esc(name)}"><img src="${g}" alt="${esc(name)}" loading="lazy"></span>`
                   : `<span class="cm-pfig" role="img" aria-label="Drawing of ${esc(name)}">${POSE_FIG[k]}</span>`;
     return `<div class="cm-pose">${pic}
       <div class="cm-pname"><b>${esc(name)}</b>
-        <details class="cm-how"><summary>How to do it</summary><p>${POSE_HOW[k]}</p></details></div></div>`;
+        <details class="cm-how"><summary>How to do it</summary><p>${howTo(name)}</p></details></div></div>`;
   };
 
   /* shorter yoga time = fewer poses (the final rest pose is always kept) */
@@ -1601,14 +1645,15 @@ const CareMatePlan = (function () {
             ['fa-sun', 'Empty stomach', 'Or 3 hours after a meal']
           ])}
           ${(() => {                                  // Pose of the day: rotates through the poses in the user's routine that have a 3D clip
-            const have = rows.map(r => r[0]).filter(n => POSE_VID[poseKey(n)]);
+            const have = rows.map(r => r[0]).filter(n => photoFor(n) || POSE_VID[poseKey(n)]);
             const nm = have.length ? have[Math.floor(Date.now() / 864e5) % have.length] : 'Vrikshasana · Tree pose', k = have.length ? poseKey(nm) : 'vriksha';
-            return `<div class="yg-hero"><span class="yg-wrap vid" role="button" tabindex="0" aria-label="Play animation of ${esc(nm)}">${vidTag(POSE_VID[k], '3D animation of ' + nm, 'yg-vid')}<i class="cm-pplay fa-solid fa-expand" aria-hidden="true"></i></span>
-            <div><small>Pose of the day · 3D guide</small><b>${esc(nm)}</b><p>${POSE_HOW[k]}</p></div></div>`;
+            const ph = photoFor(nm), time = (rows.find(r => r[0] === nm) || [])[2] || '1 min';
+            return `<div class="yg-hero"><span class="yg-wrap vid${ph ? ' photo' : ''}" role="button" tabindex="0" aria-label="Practise ${esc(nm)}">${ph ? photoTag(ph, nm, time, 'yg-vid') : vidTag(POSE_VID[k], '3D animation of ' + nm, 'yg-vid')}<i class="cm-pplay fa-solid fa-play" aria-hidden="true"></i></span>
+            <div><small>Pose of the day · 3D guide</small><b>${esc(nm)}</b><p>${howTo(nm)}</p></div></div>`;
           })()}
           <table class="cm-table cm-t3 cm-yoga">
             <tr><th>Pose</th><th>Benefit</th><th>Time</th></tr>
-            ${rows.map(r => `<tr><td>${poseCell(r[0])}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}
+            ${rows.map(r => `<tr><td>${poseCell(r[0], r[2])}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}
           </table>
           ${yogaFit(p) ? `<p class="cm-note"><b>For your age and weight:</b> ${yogaFit(p)}</p>` : ''}
           <p class="cm-note"><b>Week ${(parseInt(localStorage.getItem('careMateWeek'), 10) || 1)}:</b> ${YOGA_FOCUS[wi]}</p>
@@ -1621,14 +1666,18 @@ const CareMatePlan = (function () {
     },
 
     meditation() {
-      const card = (k, t, sub, min, steps) => `<div class="cm-med"><div class="cm-medpic">${SCENE(k)}</div>
+      const MED_PHOTO = { guided: 'meditation', wind: 'evening' };       // the breathing card keeps its alternate-nostril drawing
+      const pic = (k, t, min) => MED_PHOTO[k]
+        ? `<div class="cm-medpic photo vid" role="button" tabindex="0" aria-label="Start ${t}">${photoTag(MED_PHOTO[k], t, min, 'cm-pv')}<i class="cm-pplay fa-solid fa-play" aria-hidden="true"></i></div>`
+        : `<div class="cm-medpic">${SCENE(k)}</div>`;
+      const card = (k, t, sub, min, steps) => `<div class="cm-med">${pic(k, t, min)}
           <div class="cm-medtx"><div class="cm-medh"><div>${t}<small>${sub}</small></div><b>${min}</b></div>
             <details class="cm-how"><summary>How to do it</summary><p>${steps}</p></details></div></div>`;
       return {
         desc: '15 minutes a day',
         html: `
           ${kpis([['fa-clock', '15 min', 'Per day'], ['fa-list-check', '3', 'Short practices']])}
-          <div class="yg-hero med"><span class="yg-wrap vid" role="button" tabindex="0" aria-label="Play guided meditation animation">${vidTag('meditation-seated', '3D animation of seated meditation', 'yg-vid')}<i class="cm-pplay fa-solid fa-expand" aria-hidden="true"></i></span>
+          <div class="yg-hero med"><span class="yg-wrap vid photo" role="button" tabindex="0" aria-label="Start guided meditation">${photoTag('meditation', 'Seated meditation', '5 min', 'yg-vid')}<i class="cm-pplay fa-solid fa-play" aria-hidden="true"></i></span>
             <div><small>Guided practice · 3D guide</small><b>Sukhasana · Easy seated meditation</b><p>Sit tall with a relaxed jaw and soft shoulders, hands resting on your knees. Close your eyes and follow the slow rise and fall of your breath.</p></div></div>
           <div class="cm-breathe" role="img" aria-label="Breathing guide: breathe in and out slowly">
             <div class="cm-bcircle"><span class="in">Breathe in</span><span class="out">Breathe out</span></div>

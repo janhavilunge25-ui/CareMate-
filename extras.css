@@ -765,3 +765,21 @@ body.hp-profile main.form-page>.pf-backrow{align-self:flex-start;width:100%;max-
 
 /* dietitian box: past questions */
 .cm-ask-hist{ margin-top:12px; font-size:.85em; line-height:1.5 } .cm-ask-hist small,.cm-ask-hist b{ display:block } .cm-ask-hist p{ margin:6px 0 0; padding:8px 12px; border:1px solid var(--line,#cfe3e4); border-radius:12px; overflow-wrap:anywhere }
+
+/* ===== 3D photo guides (yoga + meditation) ===== */
+@keyframes cm-breath{0%,100%{transform:scale(1)}50%{transform:scale(1.045)}}
+.cm-pfig.photo.vid{width:140px;height:auto;max-width:140px;aspect-ratio:auto;overflow:hidden;align-self:flex-start;text-align:center}
+.cm-pfig.photo.vid{background:transparent;border:0;box-shadow:none}
+.cm-pfig.photo .cm-pv{width:auto;max-width:100%;height:auto;max-height:190px;margin:0 auto;border-radius:16px;display:block;animation:cm-breath 8s ease-in-out infinite}
+.yg-hero .yg-wrap.photo{height:auto;aspect-ratio:auto;width:170px;max-width:100%}
+.yg-hero .yg-wrap.photo .yg-vid{width:100%;height:auto;max-height:250px;object-fit:contain;animation:cm-breath 8s ease-in-out infinite}
+.cm-medpic.photo{position:relative;overflow:hidden;cursor:pointer}
+.cm-medpic.photo .cm-pv{width:100%;height:100%;object-fit:cover;object-position:center;display:block;animation:cm-breath 8s ease-in-out infinite}
+.vd-card.photo{max-height:94vh;overflow:auto}
+.vd-card.photo img{max-height:56vh;width:auto;max-width:100%;height:auto;margin:0 auto;display:block}
+.vd-card.photo.running img{animation:cm-breath 8s ease-in-out infinite}
+.vd-do{display:flex;flex-direction:column;align-items:center;gap:6px;padding:0 12px 14px}
+.vd-do .vd-cue{margin:0;font-weight:600}
+.vd-do .vd-time{font-size:1.8em;font-variant-numeric:tabular-nums}
+.vd-do .vd-go{border:0;border-radius:999px;padding:10px 34px;font:inherit;font-weight:600;background:#0a7075;color:#fff;cursor:pointer}
+@media(prefers-reduced-motion:reduce){.cm-pfig.photo .cm-pv,.yg-hero .yg-wrap.photo .yg-vid,.cm-medpic.photo .cm-pv,.vd-card.photo.running img{animation:none}}
