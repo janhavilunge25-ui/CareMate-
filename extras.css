@@ -782,4 +782,6 @@ body.hp-profile main.form-page>.pf-backrow{align-self:flex-start;width:100%;max-
 .vd-do .vd-cue{margin:0;font-weight:600}
 .vd-do .vd-time{font-size:1.8em;font-variant-numeric:tabular-nums}
 .vd-do .vd-go{border:0;border-radius:999px;padding:10px 34px;font:inherit;font-weight:600;background:#0a7075;color:#fff;cursor:pointer}
+/* pictures that already move must not be zoomed as well */
+.cm-pfig.photo img[src$="-move.webp"],.yg-hero .yg-wrap.photo img[src$="-move.webp"],.cm-medpic.photo img[src$="-move.webp"],.vd-card.photo img[src$="-move.webp"],.vd-card.photo.running img[src$="-move.webp"]{animation:none}
 @media(prefers-reduced-motion:reduce){.cm-pfig.photo .cm-pv,.yg-hero .yg-wrap.photo .yg-vid,.cm-medpic.photo .cm-pv,.vd-card.photo.running img{animation:none}}

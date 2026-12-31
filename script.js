@@ -1140,29 +1140,28 @@ const CareMatePlan = (function () {
     'mountain': [302, 900],
     'tree': [327, 900],
     'chair': [298, 900],
-    'cobra': [640, 552],
     'bridge': [640, 422],
     'child': [640, 372],
     'spinal-twist': [640, 668],
     'neck-rolls': [520, 730],
-    'rest': [640, 282],
-    'cat-cow': [640, 466],
     'forward-bend': [640, 524],
-    'meditation': [600, 750],
     'left-side-rest': [640, 261],
-    'knees-to-chest': [640, 395],
     'lion': [610, 810],
     'butterfly': [630, 760],
-    'evening': [640, 853] };
+    'evening': [640, 853],
+    'shavasana': [560, 454], 'cobra': [560, 543], 'knees-to-chest': [560, 301], 'guided': [560, 716], 'triangle': [421, 760],
+    'vajrasana': [500, 760], 'easy-sit': [560, 706], 'lying-twist': [560, 243], 'cat-cow': [560, 598] };
+  /* these move on their own (name-move.webp); name-still.webp is shown when the device asks for less motion */
+  const MOVING = ['shavasana', 'cobra', 'knees-to-chest', 'guided', 'triangle', 'vajrasana', 'easy-sit', 'lying-twist', 'cat-cow'];
+  const photoFile = ph => 'photos/' + ph + (MOVING.includes(ph) ? (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? '-still' : '-move') : '') + '.webp';
   const POSE_PHOTO = { tadasana: 'mountain', vriksha: 'tree', utkata: 'chair', bhuj: 'cobra', setu: 'bridge', bala: 'child', ardha: 'spinal-twist',
-    shava: 'rest', marj: 'cat-cow', paschim: 'forward-bend', sukha: 'meditation', pawan: 'knees-to-chest', baddha: 'butterfly' };
+    shava: 'shavasana', marj: 'cat-cow', paschim: 'forward-bend', sukha: 'easy-sit', trikona: 'triangle', vajra: 'vajrasana', supta: 'lying-twist', pawan: 'knees-to-chest', baddha: 'butterfly' };
   const photoFor = name => {                    // some variations of a pose have their own picture
     const n = String(name).toLowerCase();
     if (n.includes('simha')) return 'lion';
     if (n.includes('left side')) return 'left-side-rest';
     if (n.includes('wall support')) return 'wall-mountain';
     if (n.includes('neck')) return 'neck-rolls';
-    if (n.includes('supta')) return '';         // no twist photo yet
     return POSE_PHOTO[poseKey(n)] || '';
   };
   /* "1 min each side" -> 120, "30 sec × 3" -> 90, "5 rounds" -> 150 */
@@ -1171,7 +1170,7 @@ const CareMatePlan = (function () {
     const one = /sec/.test(s) ? n : /round/.test(s) ? n * 30 : n * 60;
     return Math.round(one * (/each side/.test(s) ? 2 : 1) * (+(s.match(/×\s*(\d+)/) || [0, 1])[1]));
   };
-  const photoTag = (ph, label, time, cls) => `<img class="${cls}" src="photos/${ph}.webp" data-full="photos/${ph}.webp" data-secs="${seconds(time)}" width="${PHOTO_SIZE[ph][0]}" height="${PHOTO_SIZE[ph][1]}" alt="${esc(label)}" loading="lazy" decoding="async">`;
+  const photoTag = (ph, label, time, cls) => `<img class="${cls}" src="${photoFile(ph)}" data-full="${photoFile(ph)}" data-secs="${seconds(time)}" width="${PHOTO_SIZE[ph][0]}" height="${PHOTO_SIZE[ph][1]}" alt="${esc(label)}" loading="lazy" decoding="async">`;
 
   const howTo = name => /simha/i.test(name)        // lion breath has its own steps
     ? 'Sit tall with your hands on your knees or the floor. Breathe in through your nose, then open your mouth, stretch out your tongue and breathe out with a soft "haa" sound. Repeat 4 to 6 times.'
@@ -1666,7 +1665,7 @@ const CareMatePlan = (function () {
     },
 
     meditation() {
-      const MED_PHOTO = { guided: 'meditation', wind: 'evening' };       // the breathing card keeps its alternate-nostril drawing
+      const MED_PHOTO = { guided: 'guided', wind: 'evening' };       // the breathing card keeps its alternate-nostril drawing
       const pic = (k, t, min) => MED_PHOTO[k]
         ? `<div class="cm-medpic photo vid" role="button" tabindex="0" aria-label="Start ${t}">${photoTag(MED_PHOTO[k], t, min, 'cm-pv')}<i class="cm-pplay fa-solid fa-play" aria-hidden="true"></i></div>`
         : `<div class="cm-medpic">${SCENE(k)}</div>`;
@@ -1677,7 +1676,7 @@ const CareMatePlan = (function () {
         desc: '15 minutes a day',
         html: `
           ${kpis([['fa-clock', '15 min', 'Per day'], ['fa-list-check', '3', 'Short practices']])}
-          <div class="yg-hero med"><span class="yg-wrap vid photo" role="button" tabindex="0" aria-label="Start guided meditation">${photoTag('meditation', 'Seated meditation', '5 min', 'yg-vid')}<i class="cm-pplay fa-solid fa-play" aria-hidden="true"></i></span>
+          <div class="yg-hero med"><span class="yg-wrap vid photo" role="button" tabindex="0" aria-label="Start guided meditation">${photoTag('guided', 'Seated meditation', '5 min', 'yg-vid')}<i class="cm-pplay fa-solid fa-play" aria-hidden="true"></i></span>
             <div><small>Guided practice · 3D guide</small><b>Sukhasana · Easy seated meditation</b><p>Sit tall with a relaxed jaw and soft shoulders, hands resting on your knees. Close your eyes and follow the slow rise and fall of your breath.</p></div></div>
           <div class="cm-breathe" role="img" aria-label="Breathing guide: breathe in and out slowly">
             <div class="cm-bcircle"><span class="in">Breathe in</span><span class="out">Breathe out</span></div>
